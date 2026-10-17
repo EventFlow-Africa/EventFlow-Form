@@ -25,7 +25,7 @@ export default function AuthShell({
 
         <div className="my-16 lg:my-0">
           <Sparkles className="size-12 text-[#2a55d4]" strokeWidth={1.5} aria-hidden />
-          <p className="font-dela mt-10 max-w-xl text-4xl font-normal leading-[1.15] sm:text-5xl lg:text-6xl">
+          <p className="font-dela mt-6 max-w-xl text-4xl font-normal leading-[1.15] sm:text-5xl lg:text-6xl">
             {headline}
           </p>
           <p className="mt-10 max-w-md text-lg leading-relaxed text-white/80">{blurb}</p>

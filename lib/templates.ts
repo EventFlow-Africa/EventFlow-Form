@@ -183,6 +183,7 @@ const text = (id: string, label: string, required = false, placeholder?: string)
   placeholder,
 });
 const fullName = (required = true) => text("name", "Full name", required);
+const company = (required = true) => text("name", "Company", required);
 const email = (label = "Email address", required = true): TField => ({
   id: "email",
   label,
@@ -233,9 +234,9 @@ export const TEMPLATES: Template[] = [
       fullName(),
       email(),
       phone(),
-      select("ticket", "Ticket type", ["General", "VIP", "Student"]),
+      company(),
       scale("mode", "How will you attend?", ["In person", "Online"]),
-      text("diet", "Dietary requirements"),
+      area("diet", "Dietary or accessibility requirements"),
     ],
   },
   {
@@ -249,14 +250,16 @@ export const TEMPLATES: Template[] = [
     subtitle: "Leave your details and our team will reach out shortly.",
     ctaLabel: "Send",
     theme: THEMES.blue,
-    fields: [fullName(), email("Work email"), text("company", "Company"), area("need", "What do you need?")],
+    fields: [fullName(), email("Work email"), text("company", "Company"),
+    select("interested", "What are you interested in?", ["Pricing", "A demo", "Partnership", "Something else"]),
+  ],
   },
   {
     id: "contact-enquiry",
     name: "Contact / enquiry",
     category: "Business",
     description: "General questions and customer enquiries.",
-    kicker: "We're here to help",
+    kicker: "We’re listening",
     title: "Contact Us",
     subtitle: "Have a question? Send us a message.",
     ctaLabel: "Send message",
@@ -265,7 +268,7 @@ export const TEMPLATES: Template[] = [
     fields: [
       text("name", "Name", true),
       email("Email"),
-      select("topic", "Topic", ["General question", "Support", "Partnership"]),
+      select("topic", "Topic", ["General question", "Support", "Billing", "Feedback"]),
       area("message", "Message", true),
     ],
   },

@@ -62,19 +62,19 @@ const BENEFITS = [
 const FAQS = [
   {
     q: "Can respondents fill out a form without an account?",
-    a: "Yes. Anyone with your public link can respond once the form is published. No sign-up needed.",
+    a: "Yes. Anyone with your published public link can respond without signing in.",
   },
   {
     q: "What happens when I reach my plan limit?",
-    a: "Your existing responses stay safe and exportable. You can upgrade at any time to keep collecting.",
+    a: "Your existing forms and responses stay available. You’ll need to upgrade before adding more forms or accepting submissions beyond your allowance.",
   },
   {
     q: "Can I make forms match my brand?",
-    a: "Yes. Add your logo, header image, colours and fonts so every form looks like it came from you.",
+    a: "Builder, Creator and Influencer include custom branding. Free forms use the standard EventFlow appearance.",
   },
   {
     q: "Are payments and messages live?",
-    a: "You can send respondents to a payment link or thank-you page when they submit. See the pricing page for what each plan includes.",
+    a: "Not yet. Checkout and follow-up integrations are clearly labelled simulations until a real payment or messaging provider is configured.",
   },
 ];
 

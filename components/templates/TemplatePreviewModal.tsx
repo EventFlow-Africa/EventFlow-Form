@@ -114,6 +114,7 @@ export default function TemplatePreviewModal({
               >
                 {t.ctaLabel} <ArrowRight className="size-4" />
               </button>
+              <p className="text-xs">Powered by EventFlow Forms</p>
               {done && (
                 <p role="status" className="text-center text-xs opacity-70">
                   Looks good. This is only a preview, so nothing was saved.
