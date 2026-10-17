@@ -82,7 +82,7 @@ export function newField(type: FieldType): EditorField {
 }
 
 /** Templates only store question labels, so pick a sensible field type from the wording. */
-function guessField(label: string): EditorField {
+function guessSpec(label: string): Omit<EditorField, "id"> {
   const l = label.toLowerCase();
   let type: FieldType = "short_text";
   let options: string[] = [];
@@ -97,7 +97,6 @@ function guessField(label: string): EditorField {
   else if (/message|why |experience|went well|be better|help|interests/.test(l)) type = "long_text";
 
   return {
-    id: uid(),
     type,
     label,
     helperText: "",
@@ -105,6 +104,14 @@ function guessField(label: string): EditorField {
     required: (l.includes("name") || l.includes("email")) && !l.includes("optional"),
     options,
   };
+}
+
+const guessField = (label: string): EditorField => ({ id: uid(), ...guessSpec(label) });
+
+/** What a template's questions will look like. Safe to call while rendering (no ids, no clock). */
+export function templatePreview(templateId: string): Omit<EditorField, "id">[] {
+  const t = TEMPLATES.find((x) => x.id === templateId);
+  return (t ? t.fields : ["Full name", "Email address"]).map(guessSpec);
 }
 
 const TEMPLATE_CATEGORY: Record<string, Category> = {

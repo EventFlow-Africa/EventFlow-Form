@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ChevronDown, Loader2, Search, Sparkles } from "lucide-react";
 import { FIELD_TYPE_LABELS } from "@/lib/ai-form";
-import { createForm, draftFromTemplate } from "@/lib/form-store";
+import { createForm, templatePreview } from "@/lib/form-store";
 import { TEMPLATES } from "@/lib/templates";
 
 export function TemplatesGallery() {
@@ -17,7 +17,7 @@ export function TemplatesGallery() {
 
   // Field types come from the same logic the editor uses, so the preview matches what you get.
   const items = useMemo(
-    () => TEMPLATES.map((t) => ({ ...t, preview: draftFromTemplate(t.id).fields })),
+    () => TEMPLATES.map((t) => ({ ...t, preview: templatePreview(t.id) })),
     [],
   );
 
