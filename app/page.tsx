@@ -155,7 +155,7 @@ export default function Page() {
           className="absolute inset-0 -z-20"
         >
           <Image
-            src="/images/hero-event.jpg"
+            src="/images/hero-event.png"
             alt=""
             fill
             priority
