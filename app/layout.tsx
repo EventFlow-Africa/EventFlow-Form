@@ -10,7 +10,7 @@ const dela = Dela_Gothic_One({
 });
 
 const inter = Inter({
-  subsets: ["latin"],
+  subsets: ["latin", "latin-ext"], // latin-ext includes the naira sign (₦)
   variable: "--font-inter",
   display: "swap",
 });
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#fafbff",
+  themeColor: "#f6f8fc",
 };
 
 export default function RootLayout({
@@ -38,7 +38,9 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${dela.variable} ${inter.variable}`}>
-      <body className="min-h-screen antialiased">{children}</body>
+      <body className="min-h-screen bg-[#f6f8fc] font-[family-name:var(--font-inter)] text-[#0b1437] antialiased">
+        {children}
+      </body>
     </html>
   );
 }

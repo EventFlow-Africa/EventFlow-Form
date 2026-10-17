@@ -1,183 +1,127 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
-import {
-  ArrowRight,
-  Download,
-  Eye,
-  Link2,
-  Plus,
-  Rocket,
-  Sparkles,
-  Inbox,
-} from "lucide-react";
+import { ArrowRight, ArrowUp, Check, ChevronDown, Pencil, Send, ShieldCheck, Sparkles } from "lucide-react";
+import Navbar from "@/components/Navbar";
+import TemplateGallery from "@/components/templates/TemplateGallery";
+
+/*
+  Colour tokens used below (inline hex so this file works without Tailwind config changes):
+  navy #14246b · navy-deep #0b1437 · blue #2a55d4 · paper #f6f8fc · band #edf1f8 · line #e3e8f0 · muted #5b6478
+*/
 
 /* ---------- content ---------- */
-
-const GENERATED_FIELDS = [
-  { label: "Full name", type: "Short text" },
-  { label: "Email address", type: "Email" },
-  { label: "Phone number", type: "Phone" },
-  { label: "Company", type: "Short text" },
-  { label: "How will you attend?", type: "Single choice" },
-];
 
 const STEPS = [
   {
     icon: Sparkles,
-    title: "Describe what you need",
-    body: "Write it the way you'd tell a colleague. We turn it into questions and a thank-you page.",
+    title: "Say what you're collecting",
+    body: "“Workshop registration with dietary needs.” That's it. You get a complete, editable form instantly.",
   },
   {
-    icon: Eye,
-    title: "Check it in preview",
-    body: "Try the form on desktop and mobile. Test submissions are validated but never saved.",
+    icon: Pencil,
+    title: "Make it look like you",
+    body: "Add your logo, header image, colours and fonts so every form feels professionally designed.",
   },
   {
-    icon: Rocket,
-    title: "Publish and share",
-    body: "Hit Publish and copy your link. Responses start landing straight away.",
+    icon: Send,
+    title: "Share one link. Get results.",
+    body: "Send it anywhere, see every response in one place and export your list whenever you need it.",
   },
 ];
 
-const TEMPLATES = [
-  { name: "Event registration", body: "Attendee details, ticket type and attendance mode.", fields: 6 },
-  { name: "Lead capture", body: "Short, high-converting contact capture.", fields: 4 },
-  { name: "Contact / enquiry", body: "General questions and customer enquiries.", fields: 4 },
-  { name: "Application form", body: "Volunteers, team members or programme applicants.", fields: 7 },
-  { name: "Survey / feedback", body: "Gather opinions after an event or purchase.", fields: 5 },
-  { name: "Waitlist", body: "Early access sign-ups for launches.", fields: 3 },
+const CHAT_FIELDS = [
+  "Full name",
+  "Email address",
+  "Company or organisation",
+  "How will you attend?",
+  "Dietary requirements",
 ];
 
-const FEATURES = [
+const BENEFITS = [
   {
-    title: "Every response in one table",
-    body: "Search, filter by date, open any submission in a side panel and export everything to CSV.",
+    icon: Pencil,
+    title: "Look established from day one",
+    body: "Your logo, your colours, your fonts — and no platform watermark on paid plans.",
   },
   {
-    title: "Decide what happens next",
-    body: "Show a thank-you message, send people to your event website, or route them by their answer.",
+    icon: ShieldCheck,
+    title: "Never lose a lead again",
+    body: "Every response lands in your private workspace, searchable and ready to export.",
   },
   {
-    title: "A link that works anywhere",
-    body: "Share one public link on WhatsApp, Instagram or email. Pause it any time by switching to draft.",
-  },
-  {
-    title: "Start from your own words",
-    body: "No blank page. Describe the form, pick a template, or build it field by field.",
+    icon: Send,
+    title: "Guide people to the next step",
+    body: "Send respondents to a thank-you page, payment link or your website the moment they submit.",
   },
 ];
 
+/* TODO: replace these answers with your real product copy. */
 const FAQS = [
   {
-    q: "Do I need design or technical skills?",
-    a: "No. Describe your form in plain language or start from a template, then change anything you like in the editor.",
+    q: "Can respondents fill out a form without an account?",
+    a: "Yes. Anyone with your public link can respond once the form is published. No sign-up needed.",
   },
   {
-    q: "Can I edit a form after publishing it?",
-    a: "Yes. Switch it back to draft to stop collecting responses, make your changes, then publish again.",
+    q: "What happens when I reach my plan limit?",
+    a: "Your existing responses stay safe and exportable. You can upgrade at any time to keep collecting.",
   },
   {
-    q: "Do people need an account to fill my form?",
-    a: "No. Anyone with your public link can respond once the form is published.",
+    q: "Can I make forms match my brand?",
+    a: "Yes. Add your logo, header image, colours and fonts so every form looks like it came from you.",
   },
   {
-    q: "How do I get my responses out?",
-    a: "Open the Responses tab to review them, or export all of them to CSV in one click.",
-  },
-  {
-    q: "Is this part of EventFlow?",
-    a: "Yes. Forms is the first product in the EventFlow suite. More tools for conveners will follow.",
+    q: "Are payments and messages live?",
+    a: "You can send respondents to a payment link or thank-you page when they submit. See the pricing page for what each plan includes.",
   },
 ];
 
-/* ---------- small pieces ---------- */
+/* ---------- AI chat phone mockup ---------- */
 
-function Logo() {
-  return (
-    <Link href="/" className="flex items-center gap-2.5" aria-label="EventFlow Forms home">
-      <span className="grid size-9 place-items-center rounded-xl bg-ink">
-        <span className="flex flex-col gap-[3px]">
-          <span className="block h-[2.5px] w-4 rounded bg-lime" />
-          <span className="block h-[2.5px] w-2.5 rounded bg-lime" />
-        </span>
-      </span>
-      <span className="leading-none">
-        <span className="font-dela block text-[15px]">EventFlow</span>
-        <span className="text-xs text-ink/60">Forms</span>
-      </span>
-    </Link>
-  );
-}
-
-function PrimaryButton({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-indigo"
-    >
-      {children}
-    </Link>
-  );
-}
-
-function SecondaryButton({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      className="inline-flex items-center gap-2 rounded-full border border-black/[0.08] bg-white px-6 py-3.5 text-sm font-semibold transition hover:border-ink"
-    >
-      {children}
-    </Link>
-  );
-}
-
-/* The one memorable moment: a prompt becomes a form, field by field. */
-function BuilderMockup() {
+function PhoneMockup() {
   const reduce = useReducedMotion();
 
   return (
-    <div className="relative">
-      <div className="absolute -inset-3 -z-10 rotate-2 rounded-[2rem] bg-lime" aria-hidden />
-      <div className="rounded-2xl border border-black/[0.08] bg-white p-5 shadow-xl sm:p-6">
-        <div className="rounded-xl bg-indigo-soft p-4">
-          <p className="flex items-center gap-2 text-xs font-semibold text-indigo">
-            <Sparkles className="size-3.5" /> You wrote
-          </p>
-          <p className="mt-2 text-sm leading-relaxed">
-            Registration form for my leadership conference. Collect name, email, phone, company
-            and how they&apos;ll attend. Thank them after.
+    <div className="mx-auto w-[300px] overflow-hidden rounded-[2.25rem] border-[7px] border-[#5b6578] bg-white shadow-xl sm:w-[330px]">
+      <div className="flex items-center gap-1.5 border-b border-[#e3e8f0] px-4 py-3 text-xs font-semibold text-[#14246b]">
+        <Sparkles className="size-3.5" /> Create with AI
+      </div>
+
+      <div className="px-4 pb-4 pt-4">
+        <div className="flex justify-end">
+          <p className="max-w-[85%] rounded-xl rounded-br-sm bg-[#14246b] px-3.5 py-2.5 text-xs font-medium leading-snug text-white">
+            Create a registration form for my leadership summit
           </p>
         </div>
 
-        <p className="mb-3 mt-6 text-xs font-semibold text-ink/60">Your form, ready to edit</p>
-        <ul className="space-y-2">
-          {GENERATED_FIELDS.map((f, i) => (
-            <motion.li
-              key={f.label}
-              initial={reduce ? false : { opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: reduce ? 0 : 0.5 + i * 0.35, duration: 0.4 }}
-              className="flex items-center justify-between rounded-xl border border-black/[0.08] px-4 py-3"
-            >
-              <span className="text-sm font-medium">{f.label}</span>
-              <span className="rounded-full bg-mist px-2.5 py-1 text-xs text-ink/60">{f.type}</span>
-            </motion.li>
-          ))}
-        </ul>
+        <p className="mt-3 text-[10px] text-[#5b6478]">Building your draft…</p>
 
-        <motion.div
-          initial={reduce ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: reduce ? 0 : 2.4 }}
-          className="mt-5 flex items-center justify-between"
-        >
-          <span className="text-xs text-ink/60">5 questions · thank-you message added</span>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white">
-            <Rocket className="size-3.5" /> Publish
+        <div className="mt-2 rounded-xl border border-[#e3e8f0] p-3.5 shadow-sm">
+          <p className="text-xs font-semibold text-[#0b1437]">Leadership Summit Registration</p>
+          <ul className="mt-3 space-y-2">
+            {CHAT_FIELDS.map((label, i) => (
+              <motion.li
+                key={label}
+                initial={reduce ? false : { opacity: 0, y: 8 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: reduce ? 0 : 0.2 + i * 0.2, duration: 0.35 }}
+                className="flex items-center gap-2 text-[11px] text-[#5b6478]"
+              >
+                <Check className="size-3 text-[#2a55d4]" aria-hidden /> {label}
+              </motion.li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="mt-8 flex items-center gap-2 rounded-full border border-[#e3e8f0] py-1.5 pl-3.5 pr-1.5">
+          <span className="flex-1 text-[11px] text-[#9aa3b5]">Ask for changes…</span>
+          <span className="grid size-6 place-items-center rounded-full bg-[#14246b] text-white">
+            <ArrowUp className="size-3.5" />
           </span>
-        </motion.div>
+        </div>
       </div>
     </div>
   );
@@ -188,167 +132,186 @@ function BuilderMockup() {
 export default function Page() {
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-black/[0.08] bg-mist/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-          <Logo />
-          <nav className="hidden items-center gap-8 text-sm font-medium md:flex" aria-label="Main">
-            <a href="#how" className="hover:text-indigo">How it works</a>
-            <a href="#templates" className="hover:text-indigo">Templates</a>
-            <a href="#features" className="hover:text-indigo">Features</a>
-            <a href="#faq" className="hover:text-indigo">FAQ</a>
-          </nav>
-          <div className="flex items-center gap-3">
-            <Link href="/login" className="hidden text-sm font-medium hover:text-indigo sm:block">
-              Log in
-            </Link>
-            <Link
-              href="/signup"
-              className="rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo"
-            >
-              Create a form
-            </Link>
-          </div>
-        </div>
-      </header>
+      <Navbar />
 
       <main className="overflow-x-clip">
         {/* Hero */}
-        <section className="mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-14 lg:grid-cols-[1.05fr_1fr] lg:pb-28 lg:pt-24">
-          <div>
-            <h1 className="font-dela text-4xl leading-[1.08] sm:text-5xl lg:text-6xl">
-              Tell us the form you need. We&apos;ll build it.
+        <section className="relative isolate overflow-hidden bg-[#0b1437] text-white">
+          {/* Put your hero photo at /public/images/hero-event.jpg */}
+          <Image
+            src="/images/hero-event.jpg"
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="-z-20 object-cover object-right"
+          />
+          <div
+            aria-hidden
+            className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0b1437]/95 via-[#14246b]/80 to-[#14246b]/40"
+          />
+          <div className="mx-auto max-w-6xl px-5 pb-24 pt-20 lg:pb-32 lg:pt-28">
+            <p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium backdrop-blur">
+              <Sparkles className="size-3.5" aria-hidden /> Build &amp; launch in under 60 seconds
+            </p>
+            <h1 className="font-dela mt-8 max-w-2xl text-4xl font-normal leading-[1.1] sm:text-5xl lg:text-6xl">
+              Turn any idea into a published form in 60 seconds.
             </h1>
-            <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-ink/70">
-              Registrations, applications and enquiries for your event, ready in about a minute.
-              Describe it, tweak it, share the link.
+            <p className="mt-6 max-w-lg text-base leading-relaxed text-white/80">
+              Describe what you need in plain English. AI instantly structures your questions, logic, and design, so
+              you can start capturing registrations, client enquiries, and leads right away.
             </p>
-            <div className="mt-9 flex flex-wrap gap-3">
-              <PrimaryButton href="/signup">
-                <Sparkles className="size-4" /> Build with AI
-              </PrimaryButton>
-              <SecondaryButton href="#templates">
-                Start from a template <ArrowRight className="size-4" />
-              </SecondaryButton>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link
+                href="/signup"
+                className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-[#14246b] transition hover:bg-white/90"
+              >
+                Build my form free <ArrowRight className="size-4" />
+              </Link>
+              <Link
+                href="/templates"
+                className="inline-flex items-center rounded-lg border border-white/15 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
+              >
+                Browse 30+ templates
+              </Link>
             </div>
-            <p className="mt-5 text-sm text-ink/60">
-              Built by the team behind EventFlow, for conveners across Africa.
-            </p>
+            <p className="mt-5 text-xs text-white/70">Free to start · No card needed · Looks great on every phone</p>
           </div>
-          <BuilderMockup />
         </section>
 
-        {/* How it works: a true sequence */}
-        <section id="how" className="border-y border-black/[0.08] bg-white">
+        {/* Three steps */}
+        <section className="bg-[#f6f8fc]">
           <div className="mx-auto max-w-6xl px-5 py-20">
-            <h2 className="font-dela max-w-xl text-3xl sm:text-4xl">From idea to live form in three steps.</h2>
-            <ol className="mt-12 grid gap-10 md:grid-cols-3">
+            <div className="grid gap-6 md:grid-cols-2 md:items-start">
+              <h2 className="font-dela max-w-sm text-2xl font-normal leading-tight text-[#0b1437] sm:text-3xl">
+                You focus on your people. We handle the form.
+              </h2>
+              <p className="max-w-md text-sm leading-relaxed text-[#5b6478] md:ml-auto">
+                Whether you&apos;re hosting a summit, taking bookings or opening applications — get from “I need a
+                form” to “responses are coming in” in three steps.
+              </p>
+            </div>
+
+            <ol className="mt-14 grid gap-10 md:grid-cols-3">
               {STEPS.map((s, i) => (
-                <li key={s.title}>
-                  <div className="flex items-center gap-3">
-                    <span className="font-dela grid size-10 place-items-center rounded-full bg-lime text-sm">
-                      {i + 1}
-                    </span>
-                    <s.icon className="size-5 text-indigo" aria-hidden />
+                <li key={s.title} className="border-t border-[#d9dfeb] pt-6">
+                  <div className="flex items-center justify-between">
+                    <s.icon className="size-5 text-[#2a55d4]" aria-hidden />
+                    <span className="text-xs text-[#9aa3b5]">0{i + 1}</span>
                   </div>
-                  <h3 className="mt-5 text-lg font-semibold">{s.title}</h3>
-                  <p className="mt-2 leading-relaxed text-ink/70">{s.body}</p>
+                  <h3 className="mt-6 text-base font-semibold text-[#0b1437]">{s.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[#5b6478]">{s.body}</p>
                 </li>
               ))}
             </ol>
           </div>
         </section>
 
-        {/* Templates */}
-        <section id="templates" className="mx-auto max-w-6xl px-5 py-20">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <h2 className="font-dela max-w-xl text-3xl sm:text-4xl">Or start with one that already works.</h2>
-            <Link href="/signup" className="inline-flex items-center gap-2 text-sm font-semibold text-indigo hover:underline">
-              See all templates <ArrowRight className="size-4" />
-            </Link>
+        {/* Just talk */}
+        <section className="bg-white">
+          <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 py-24 lg:grid-cols-2">
+            <div>
+              <p className="text-xs font-semibold text-[#2a55d4]">Skip the blank page</p>
+              <h2 className="font-dela mt-4 max-w-md text-2xl font-normal leading-tight text-[#0b1437] sm:text-4xl">
+                Just talk. Your form builds itself.
+              </h2>
+              <p className="mt-5 max-w-md text-sm leading-relaxed text-[#5b6478]">
+                Ask for “make phone optional”, “add a ticket type question” or “use Playfair font” and watch it
+                change. What used to take an afternoon now takes one sentence.
+              </p>
+              <Link
+                href="/signup"
+                className="mt-7 inline-flex items-center gap-2 rounded-md bg-[#14246b] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0b1437]"
+              >
+                Try it now <Sparkles className="size-3.5" aria-hidden />
+              </Link>
+            </div>
+            <PhoneMockup />
           </div>
-          <ul className="mt-10 grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
-            {TEMPLATES.map((t) => (
-              <li key={t.name}>
-                <Link
-                  href="/signup"
-                  className="group block border-t border-black/[0.08] py-6 transition hover:border-ink"
-                >
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="text-lg font-semibold group-hover:text-indigo">{t.name}</h3>
-                    <span className="text-xs text-ink/60">{t.fields} fields</span>
-                  </div>
-                  <p className="mt-2 text-sm leading-relaxed text-ink/70">{t.body}</p>
-                </Link>
-              </li>
-            ))}
-          </ul>
         </section>
 
-        {/* Features */}
-        <section id="features" className="bg-ink text-white">
-          <div className="mx-auto grid max-w-6xl gap-12 px-5 py-20 lg:grid-cols-[0.8fr_1.2fr]">
-            <div>
-              <h2 className="font-dela text-3xl sm:text-4xl">Less to set up. More to look at.</h2>
-              <p className="mt-5 max-w-sm leading-relaxed text-white/70">
-                Everything you need to collect answers and act on them, without the clutter.
-              </p>
-              <div className="mt-8 flex gap-3 text-white/70">
-                <span className="inline-flex items-center gap-2 text-sm"><Inbox className="size-4 text-lime" /> Responses</span>
-                <span className="inline-flex items-center gap-2 text-sm"><Link2 className="size-4 text-lime" /> Share link</span>
-                <span className="inline-flex items-center gap-2 text-sm"><Download className="size-4 text-lime" /> CSV export</span>
-              </div>
+        {/* Templates (shared gallery component) */}
+        <section id="templates" className="bg-[#f6f8fc]">
+          <div className="mx-auto max-w-6xl px-5 py-20">
+            <p className="text-xs font-semibold text-[#2a55d4]">Ready when you are</p>
+            <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+              <h2 className="font-dela max-w-xl text-2xl font-normal text-[#0b1437] sm:text-4xl">
+                Pick a proven design. Go live in minutes.
+              </h2>
+              <Link
+                href="/templates"
+                className="inline-flex items-center gap-2 text-sm font-medium text-[#0b1437] transition hover:text-[#2a55d4]"
+              >
+                All templates <ArrowRight className="size-4" />
+              </Link>
             </div>
-            <dl className="divide-y divide-white/10">
-              {FEATURES.map((f) => (
-                <div key={f.title} className="py-6 first:pt-0">
-                  <dt className="text-lg font-semibold">{f.title}</dt>
-                  <dd className="mt-2 max-w-xl leading-relaxed text-white/70">{f.body}</dd>
-                </div>
-              ))}
-            </dl>
+
+            <div className="mt-8">
+              <TemplateGallery limit={6} />
+            </div>
+          </div>
+        </section>
+
+        {/* Benefits band */}
+        <section className="bg-[#edf1f8]">
+          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-16 md:grid-cols-3">
+            {BENEFITS.map((b) => (
+              <div key={b.title}>
+                <b.icon className="size-5 text-[#2a55d4]" aria-hidden />
+                <h3 className="mt-5 text-base font-semibold text-[#0b1437]">{b.title}</h3>
+                <p className="mt-2 max-w-xs text-sm leading-relaxed text-[#5b6478]">{b.body}</p>
+              </div>
+            ))}
           </div>
         </section>
 
         {/* FAQ */}
-        <section id="faq" className="mx-auto max-w-3xl px-5 py-20">
-          <h2 className="font-dela text-3xl sm:text-4xl">Questions, answered.</h2>
-          <div className="mt-10 divide-y divide-black/[0.08] border-y border-black/[0.08]">
-            {FAQS.map((f) => (
-              <details key={f.q} className="group py-5">
-                <summary className="flex items-center justify-between gap-4 text-left font-semibold">
-                  {f.q}
-                  <Plus className="faq-icon size-5 shrink-0 text-indigo transition-transform" aria-hidden />
-                </summary>
-                <p className="mt-3 max-w-2xl leading-relaxed text-ink/70">{f.a}</p>
-              </details>
-            ))}
+        <section id="faq" className="bg-white">
+          <div className="mx-auto max-w-2xl px-5 py-20">
+            <h2 className="font-dela text-center text-2xl font-normal text-[#0b1437] sm:text-4xl">
+              Good questions. Clear answers.
+            </h2>
+            <div className="mt-10 divide-y divide-[#e3e8f0] border-y border-[#e3e8f0]">
+              {FAQS.map((f) => (
+                <details key={f.q} className="group py-4">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-medium text-[#0b1437] [&::-webkit-details-marker]:hidden">
+                    {f.q}
+                    <ChevronDown
+                      className="size-4 shrink-0 text-[#5b6478] transition-transform group-open:rotate-180"
+                      aria-hidden
+                    />
+                  </summary>
+                  <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#5b6478]">{f.a}</p>
+                </details>
+              ))}
+            </div>
           </div>
         </section>
 
         {/* Final CTA */}
-        <section className="px-5 pb-20">
-          <div className="mx-auto max-w-6xl rounded-3xl bg-lime px-6 py-14 text-center sm:px-12">
-            <h2 className="font-dela mx-auto max-w-2xl text-3xl sm:text-4xl">
-              Your next registration form is one sentence away.
-            </h2>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <PrimaryButton href="/signup">
-                <Sparkles className="size-4" /> Build with AI
-              </PrimaryButton>
-              <SecondaryButton href="#templates">Browse templates</SecondaryButton>
-            </div>
+        <section className="bg-[#0b1437] text-center text-white">
+          <div className="mx-auto max-w-3xl px-5 py-20">
+            <h2 className="font-dela text-2xl font-normal sm:text-4xl">Got an event, launch or offer coming up?</h2>
+            <p className="mt-4 text-sm text-white/80">
+              Have your form live and collecting responses in the next few minutes.
+            </p>
+            <Link
+              href="/signup"
+              className="mt-8 inline-flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-[#14246b] transition hover:bg-white/90"
+            >
+              Build my form free <ArrowRight className="size-4" />
+            </Link>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-black/[0.08]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-ink/60">
-          <Logo />
-          <p>© 2026 EventFlow Africa. All rights reserved.</p>
+      {/* Footer */}
+      <footer className="border-t border-[#e3e8f0] bg-[#f6f8fc]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-5 text-xs text-[#5b6478]">
+          <p>EventFlow Forms · Built for meaningful connections.</p>
           <div className="flex gap-5">
-            <Link href="/terms" className="hover:text-ink">Terms</Link>
-            <Link href="/privacy" className="hover:text-ink">Privacy</Link>
-            <a href="https://www.eventflowafrica.com" className="hover:text-ink">EventFlow</a>
+            <Link href="/pricing" className="transition hover:text-[#0b1437]">Pricing</Link>
+            <Link href="/templates" className="transition hover:text-[#0b1437]">Templates</Link>
           </div>
         </div>
       </footer>

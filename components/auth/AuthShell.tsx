@@ -1,63 +1,43 @@
-import Link from "next/link";
-import { Check } from "lucide-react";
+/*
+  Split-screen layout shared by /signup and /login.
+  Place at: components/auth/AuthShell.tsx
+*/
 
-const POINTS = [
-  "Describe a form and get it built for you",
-  "Share one link and collect responses",
-  "Review and export every submission",
-];
+import { Sparkles } from "lucide-react";
+import Logo from "@/components/Logo";
 
-export function AuthShell({
-  title,
-  subtitle,
+export default function AuthShell({
+  headline,
+  blurb,
+  footnote,
   children,
-  footer,
 }: {
-  title: string;
-  subtitle: string;
+  headline: string;
+  blurb: string;
+  footnote: string;
   children: React.ReactNode;
-  footer: React.ReactNode;
 }) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1fr_0.85fr]">
-      <main className="flex flex-col px-5 py-8 sm:px-10">
-        <Link href="/" className="flex w-fit items-center gap-2.5" aria-label="EventFlow Forms home">
-          <span className="grid size-9 place-items-center rounded-xl bg-ink">
-            <span className="flex flex-col gap-[3px]">
-              <span className="block h-[2.5px] w-4 rounded bg-lime" />
-              <span className="block h-[2.5px] w-2.5 rounded bg-lime" />
-            </span>
-          </span>
-          <span className="leading-none">
-            <span className="font-dela block text-[15px]">EventFlow</span>
-            <span className="text-xs text-ink/60">Forms</span>
-          </span>
-        </Link>
+    <div className="grid min-h-screen lg:grid-cols-2">
+      {/* Brand panel */}
+      <aside className="flex flex-col justify-between bg-[#081030] px-8 py-10 text-white sm:px-12 lg:px-[88px] lg:py-[88px]">
+        <Logo tone="light" />
 
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-12">
-          <h1 className="font-dela text-3xl">{title}</h1>
-          <p className="mt-3 leading-relaxed text-ink/70">{subtitle}</p>
-          <div className="mt-8">{children}</div>
-          <p className="mt-8 text-sm text-ink/70">{footer}</p>
+        <div className="my-16 lg:my-0">
+          <Sparkles className="size-12 text-[#2a55d4]" strokeWidth={1.5} aria-hidden />
+          <p className="font-dela mt-10 max-w-xl text-4xl font-normal leading-[1.15] sm:text-5xl lg:text-6xl">
+            {headline}
+          </p>
+          <p className="mt-10 max-w-md text-lg leading-relaxed text-white/80">{blurb}</p>
         </div>
-      </main>
 
-      <aside className="relative hidden overflow-hidden bg-ink p-12 text-white lg:flex lg:flex-col lg:justify-end">
-        <div className="absolute -right-24 -top-24 size-80 rounded-full bg-lime" aria-hidden />
-        <h2 className="font-dela relative max-w-md text-3xl leading-tight">
-          Forms that fill your room.
-        </h2>
-        <ul className="relative mt-8 space-y-4">
-          {POINTS.map((p) => (
-            <li key={p} className="flex items-start gap-3 text-white/80">
-              <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-lime text-ink">
-                <Check className="size-3" strokeWidth={3} />
-              </span>
-              {p}
-            </li>
-          ))}
-        </ul>
+        <p className="text-sm text-white/80">{footnote}</p>
       </aside>
+
+      {/* Form panel */}
+      <main className="flex items-center bg-white">
+        <div className="mx-auto w-full max-w-[33rem] px-6 py-14 sm:py-16">{children}</div>
+      </main>
     </div>
   );
 }
