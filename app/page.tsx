@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { MotionConfig, motion, useReducedMotion, type Variants } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { MotionConfig, motion, useReducedMotion, animate, useInView, type Variants } from "framer-motion";
 import { ArrowRight, ArrowUp, Check, ChevronDown, Pencil, Send, ShieldCheck, Sparkles } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import TemplateGallery from "@/components/templates/TemplateGallery";
@@ -136,6 +137,43 @@ function PhoneMockup() {
   );
 }
 
+function CountUp({
+  from = 1,
+  to = 60,
+  duration = 1.6, // lower = faster
+  delay = 0.4,
+}: {
+  from?: number;
+  to?: number;
+  duration?: number;
+  delay?: number;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const inView = useInView(ref, { once: true });
+  const [value, setValue] = useState(from);
+
+  useEffect(() => {
+    if (!inView) return;
+    const controls = animate(from, to, {
+      duration,
+      delay,
+      ease: "easeOut", // fast at first, settles on 60
+      onUpdate: (v) => setValue(Math.round(v)),
+    });
+    return () => controls.stop();
+  }, [inView, from, to, duration, delay]);
+
+  return (
+    <span
+      ref={ref}
+      className="inline-block tabular-nums"
+      style={{ minWidth: "2ch" }} // stops the layout from jumping as digits change
+    >
+      {value}
+    </span>
+  );
+}
+
 /* ---------- page ---------- */
 
 export default function Page() {
@@ -186,7 +224,10 @@ export default function Page() {
             variants={fadeUp}
             className="font-dela mt-8 max-w-2xl text-4xl font-normal leading-[1.1] sm:text-5xl lg:text-6xl"
           >
-            Turn any idea into a published form in 60 seconds.
+            Turn any idea into a published{" "}
+            <span className="shine-text">
+              form in <CountUp /> seconds.
+            </span>
           </motion.h1>
 
           <motion.p
