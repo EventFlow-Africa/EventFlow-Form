@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { motion, useReducedMotion } from "framer-motion";
+import { MotionConfig, motion, useReducedMotion, type Variants } from "framer-motion";
 import { ArrowRight, ArrowUp, Check, ChevronDown, Pencil, Send, ShieldCheck, Sparkles } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import TemplateGallery from "@/components/templates/TemplateGallery";
@@ -13,6 +13,15 @@ import TemplateGallery from "@/components/templates/TemplateGallery";
 */
 
 /* ---------- content ---------- */
+const container: Variants = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.1, delayChildren: 0.1 } },
+};
+
+const fadeUp: Variants = {
+  hidden: { opacity: 0, y: 24 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: "easeOut" } },
+};
 
 const STEPS = [
   {
@@ -136,48 +145,83 @@ export default function Page() {
 
       <main className="overflow-x-clip">
         {/* Hero */}
-        <section className="relative isolate overflow-hidden bg-[#0b1437] text-white">
-          {/* Put your hero photo at /public/images/hero-event.jpg */}
+        <MotionConfig reducedMotion="user">
+      <section className="relative isolate overflow-hidden bg-[#0b1437] text-white">
+        {/* Put your hero photo at /public/images/hero-event.jpg */}
+        <motion.div
+          initial={{ scale: 1.08 }}
+          animate={{ scale: 1 }}
+          transition={{ duration: 1.6, ease: "easeOut" }}
+          className="absolute inset-0 -z-20"
+        >
           <Image
             src="/images/hero-event.jpg"
             alt=""
             fill
             priority
             sizes="100vw"
-            className="-z-20 object-cover object-right"
+            className="object-cover object-right"
           />
-          <div
-            aria-hidden
-            className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0b1437]/95 via-[#14246b]/80 to-[#14246b]/40"
-          />
-          <div className="mx-auto max-w-6xl px-5 pb-24 pt-20 lg:pb-32 lg:pt-28">
-            <p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium backdrop-blur">
-              <Sparkles className="size-3.5" aria-hidden /> Build &amp; launch in under 60 seconds
-            </p>
-            <h1 className="font-dela mt-8 max-w-2xl text-4xl font-normal leading-[1.1] sm:text-5xl lg:text-6xl">
-              Turn any idea into a published form in 60 seconds.
-            </h1>
-            <p className="mt-6 max-w-lg text-base leading-relaxed text-white/80">
-              Describe what you need in plain English. AI instantly structures your questions, logic, and design, so
-              you can start capturing registrations, client enquiries, and leads right away.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
+        </motion.div>
+
+        <div
+          aria-hidden
+          className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0b1437]/95 via-[#14246b]/80 to-[#14246b]/40"
+        />
+
+        <motion.div
+          variants={container}
+          initial="hidden"
+          animate="show"
+          className="mx-auto max-w-6xl px-5 pb-24 pt-20 lg:pb-32 lg:pt-28"
+        >
+          <motion.p
+            variants={fadeUp}
+            className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium backdrop-blur"
+          >
+            <Sparkles className="size-3.5" aria-hidden /> Build &amp; launch in under 60 seconds
+          </motion.p>
+
+          <motion.h1
+            variants={fadeUp}
+            className="font-dela mt-8 max-w-2xl text-4xl font-normal leading-[1.1] sm:text-5xl lg:text-6xl"
+          >
+            Turn any idea into a published form in 60 seconds.
+          </motion.h1>
+
+          <motion.p
+            variants={fadeUp}
+            className="mt-6 max-w-lg text-base leading-relaxed text-white/80"
+          >
+            Describe what you need in plain English. AI instantly structures your questions, logic, and design, so
+            you can start capturing registrations, client enquiries, and leads right away.
+          </motion.p>
+
+          <motion.div variants={fadeUp} className="mt-8 flex flex-wrap gap-3">
+            <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
               <Link
                 href="/signup"
                 className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-3 text-sm font-semibold text-[#14246b] transition hover:bg-white/90"
               >
                 Build my form free <ArrowRight className="size-4" />
               </Link>
+            </motion.div>
+            <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
               <Link
                 href="/templates"
                 className="inline-flex items-center rounded-lg border border-white/15 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
               >
                 Browse 30+ templates
               </Link>
-            </div>
-            <p className="mt-5 text-xs text-white/70">Free to start · No card needed · Looks great on every phone</p>
-          </div>
-        </section>
+            </motion.div>
+          </motion.div>
+
+          <motion.p variants={fadeUp} className="mt-5 text-xs text-white/70">
+            Free to start · No card needed · Looks great on every phone
+          </motion.p>
+        </motion.div>
+      </section>
+    </MotionConfig>
 
         {/* Three steps */}
         <section className="bg-[#f6f8fc]">
