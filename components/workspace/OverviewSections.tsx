@@ -24,33 +24,33 @@ const outlineBtn =
 
 /* ---------- start with an idea ---------- */
 
-export function StartWithIdea() {
-  return (
-    <section
-      aria-labelledby="idea-title"
-      className="mt-12 flex flex-wrap items-center justify-between gap-6 border-y border-[#e3e8f0] bg-white py-8"
-    >
-      <div className="flex items-start gap-4">
-        <Sparkles className="mt-1 size-9 shrink-0 text-[#2a55d4]" strokeWidth={1.5} aria-hidden />
-        <div>
-          <h2 id="idea-title" className="text-2xl font-semibold tracking-tight text-[#0b1437]">
-            Start with an idea.
-          </h2>
-          <p className="mt-2 text-base text-[#5b6478]">A registration, a waitlist, a new conversation.</p>
-        </div>
-      </div>
-      <Link href="/dashboard/build" className={outlineBtn}>
-        Build with AI <ArrowRight className="size-4" aria-hidden />
-      </Link>
-    </section>
-  );
-}
+// export function StartWithIdea() {
+//   return (
+//     <section
+//       aria-labelledby="idea-title"
+//       className="mt-12 flex flex-wrap items-center justify-between gap-6 border-y border-[#e3e8f0] bg-white py-8"
+//     >
+//       <div className="flex items-start gap-4">
+//         <Sparkles className="mt-1 size-9 shrink-0 text-[#2a55d4]" strokeWidth={1.5} aria-hidden />
+//         <div>
+//           <h2 id="idea-title" className="text-2xl font-semibold tracking-tight text-[#0b1437]">
+//             Start with an idea.
+//           </h2>
+//           <p className="mt-2 text-base text-[#5b6478]">A registration, a waitlist, a new conversation.</p>
+//         </div>
+//       </div>
+//       <Link href="/dashboard/build" className={outlineBtn}>
+//         Build with AI <ArrowRight className="size-4" aria-hidden />
+//       </Link>
+//     </section>
+//   );
+// }
 
 /* ---------- stats ---------- */
 
 export function Stat({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: number }) {
   return (
-    <div>
+    <div className="rounded-2xl border border-[#e3e8f0] bg-white p-6 shadow-md transition hover:-translate-y-0.5 hover:shadow-lg">
       <p className="flex items-center gap-2.5 text-base text-[#5b6478]">
         <Icon className="size-[18px]" aria-hidden /> {label}
       </p>

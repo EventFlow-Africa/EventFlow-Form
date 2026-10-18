@@ -127,3 +127,45 @@ html {
 ::-webkit-scrollbar-thumb:hover {
   background: #2a55d4;                   /* color when hovered */
 }
+
+.gradient-btn {
+  background-image: linear-gradient(
+    90deg,
+    #14246b,
+    #2a55d4,
+    #d946ef,
+    #2a55d4,
+    #14246b
+  );
+  background-size: 300% 100%;
+  animation: gradient-move 6s linear infinite;
+}
+
+.gradient-btn:hover {
+  animation-duration: 2s; /* speeds up on hover */
+}
+
+@keyframes gradient-move {
+  to {
+    background-position: 300% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gradient-btn {
+    animation: none;
+  }
+}
+
+.float-btn {
+  animation: float-y 2.4s ease-in-out infinite;
+}
+
+@keyframes float-y {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float-btn { animation: none; }
+}
