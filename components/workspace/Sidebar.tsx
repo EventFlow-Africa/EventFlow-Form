@@ -38,7 +38,7 @@ export default function Sidebar({
     <aside
       aria-label="Workspace"
       className={`flex h-full flex-col bg-[#081030] text-white transition-[width] duration-200 ${
-        collapsed ? "w-[4.75rem]" : "w-[17.5rem]"
+        collapsed ? "w-[4.75rem]" : "w-[15rem]"
       }`}
     >
       {/* Header */}

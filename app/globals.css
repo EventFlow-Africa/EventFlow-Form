@@ -103,3 +103,27 @@ details[open] > summary .faq-icon {
     animation: none;
   }
 }
+
+/* Firefox */
+html {
+  scrollbar-width: none;                 /* auto | thin | none */
+  scrollbar-color: #14246b transparent;      /* thumb color, track color */
+}
+
+/* Chrome, Edge, Safari */
+::-webkit-scrollbar {
+  width: 8px;                            /* scrollbar width */
+}
+
+::-webkit-scrollbar-track {
+  background: #e3e8f0;                   /* background of the bar */
+}
+
+::-webkit-scrollbar-thumb {
+  background: #14246b;                   /* the part that moves */
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #2a55d4;                   /* color when hovered */
+}

@@ -1,7 +1,15 @@
 /*
-  Plans, defined once. Used by the pricing page and the upgrade modal.
+  Plans, defined once. Used by the pricing page, the upgrade modal and Billing.
   Place at: lib/plans.ts
 */
+
+export type PlanLimits = {
+  forms: number;
+  /** per month */
+  submissions: number;
+  /** workspace members */
+  seats: number;
+};
 
 export type Plan = {
   id: string;
@@ -9,6 +17,7 @@ export type Plan = {
   tagline: string;
   /** Price in naira per month when billed monthly */
   monthly: number;
+  limits: PlanLimits;
   freeNote?: string;
   cta: string;
   badge?: string;
@@ -24,6 +33,7 @@ export const PLANS: Plan[] = [
     name: "Free",
     tagline: "Your first idea, brought to life.",
     monthly: 0,
+    limits: { forms: 2, submissions: 100, seats: 1 },
     freeNote: "Free forever · renews monthly",
     cta: "Start for free",
     features: [
@@ -39,6 +49,7 @@ export const PLANS: Plan[] = [
     name: "Builder",
     tagline: "A stronger brand. Better connections.",
     monthly: 3800,
+    limits: { forms: 5, submissions: 5000, seats: 1 },
     cta: "Choose Builder",
     features: [
       "5 forms",
@@ -55,6 +66,7 @@ export const PLANS: Plan[] = [
     name: "Creator",
     tagline: "For teams ready to grow together.",
     monthly: 8000,
+    limits: { forms: 15, submissions: 12000, seats: 5 },
     cta: "Choose Creator",
     badge: "For growing teams",
     featured: true,
@@ -76,6 +88,7 @@ export const PLANS: Plan[] = [
     name: "Influencer",
     tagline: "More reach. More possibilities.",
     monthly: 15000,
+    limits: { forms: 30, submissions: 30000, seats: 12 },
     cta: "Choose Influencer",
     features: [
       "30 forms",
@@ -100,4 +113,24 @@ export const naira = (n: number) => `₦${n.toLocaleString("en-US")}`;
 export function priceFor(plan: Plan, annual: boolean) {
   const perMonth = annual ? Math.round(plan.monthly * (1 - ANNUAL_DISCOUNT)) : plan.monthly;
   return { perMonth, yearly: perMonth * 12 };
+}
+
+export type Capabilities = {
+  branding: boolean;
+  redirects: boolean;
+  confirmationEmail: boolean;
+  conditionalRedirects: boolean;
+  embed: boolean;
+};
+
+/** What the form editor unlocks on each plan. Enforce the same rules on the server. */
+export function capabilitiesFor(planId: string): Capabilities {
+  const rank = ["free", "builder", "creator", "influencer"].indexOf(planId);
+  return {
+    branding: rank >= 1,
+    redirects: rank >= 1,
+    confirmationEmail: rank >= 1,
+    conditionalRedirects: rank >= 2,
+    embed: rank >= 2,
+  };
 }

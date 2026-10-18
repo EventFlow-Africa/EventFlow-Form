@@ -32,3 +32,17 @@ export async function requestPasswordReset(_email: string): Promise<void> {
 export async function signOut(): Promise<void> {
   throw new Error(NOT_CONNECTED);
 }
+
+/** Save the display name. Validate on the server too (1–80 characters). */
+export async function updateProfile(_input: { name: string }): Promise<void> {
+  throw new Error(NOT_CONNECTED);
+}
+
+/**
+ * Change the password. Must verify the current password on the server and reject
+ * the change with a readable message ("Your current password isn't right.") if it
+ * doesn't match. Consider signing out other sessions afterwards.
+ */
+export async function changePassword(_input: { currentPassword: string; newPassword: string }): Promise<void> {
+  throw new Error(NOT_CONNECTED);
+}

@@ -1,0 +1,83 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Pencil, Sparkles } from "lucide-react";
+import { createBlankForm } from "@/lib/workspace-client";
+
+export default function StartOptions() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const createManual = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      const { id } = await createBlankForm();
+      router.push(`/dashboard/forms/${id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't create the form. Please try again.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="mt-10 grid gap-5 md:grid-cols-[1.25fr_1fr]">
+        {/* AI */}
+        <section
+          aria-labelledby="ai-title"
+          className="flex flex-col rounded-2xl bg-gradient-to-br from-[#1f55d6] to-[#14246b] p-8 text-white shadow-lg shadow-[#14246b]/20"
+        >
+          <span className="grid size-11 place-items-center rounded-xl bg-white/15">
+            <Sparkles className="size-5" aria-hidden />
+          </span>
+          <h2 id="ai-title" className="mt-8 text-2xl font-semibold tracking-tight">
+            Tell us what you need.
+          </h2>
+          <p className="mt-3 max-w-md text-base leading-relaxed text-white/80">
+            Describe your form in plain language. AI will build the questions and structure for you.
+          </p>
+          <Link
+            href="/dashboard/build"
+            className="mt-8 inline-flex h-12 w-fit items-center gap-2 rounded-xl bg-white px-5 text-base font-medium text-[#14246b] transition hover:bg-white/90"
+          >
+            Build with AI <ArrowRight className="size-4" aria-hidden />
+          </Link>
+        </section>
+
+        {/* Manual */}
+        <section
+          aria-labelledby="manual-title"
+          className="flex flex-col rounded-2xl border border-[#e3e8f0] bg-white p-8 shadow-sm"
+        >
+          <span className="grid size-11 place-items-center rounded-xl bg-[#e3ebfb] text-[#14246b]">
+            <Pencil className="size-5" aria-hidden />
+          </span>
+          <h2 id="manual-title" className="mt-8 text-2xl font-semibold tracking-tight text-[#0b1437]">
+            Start from scratch.
+          </h2>
+          <p className="mt-3 max-w-md text-base leading-relaxed text-[#5b6478]">
+            Choose your fields and build your form exactly the way you want.
+          </p>
+          <button
+            type="button"
+            onClick={createManual}
+            disabled={busy}
+            className="mt-8 inline-flex h-12 w-fit items-center gap-2 rounded-xl bg-[#14246b] px-5 text-base font-medium text-white shadow-md transition hover:bg-[#0b1437] disabled:opacity-60"
+          >
+            {busy ? "Creating…" : "Build manually"} <ArrowRight className="size-4" aria-hidden />
+          </button>
+        </section>
+      </div>
+
+      {error && (
+        <p role="alert" className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}

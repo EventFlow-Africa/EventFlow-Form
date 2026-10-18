@@ -5,7 +5,8 @@
   Server-side helpers. Replace the bodies with real queries.
   Until then the pages render their empty states.
 */
-
+import type { TField } from "./templates";
+import { blankForm, type FormDoc, type FormResponse } from "./form-types";
 export type FormStatus = "draft" | "published";
 
 export type RecentForm = {
@@ -188,4 +189,121 @@ export async function getDomains(): Promise<DomainsData> {
   // TODO: load the workspace's domains and set canUse from the plan.
   // Set canUse to true here to preview the manager.
   return { canUse: false, domains: [] };
+}
+
+/* ---------- billing ---------- */
+
+export type BillingData = {
+  planId: string;
+  /** null on the Free plan */
+  billing: "monthly" | "yearly" | null;
+  usage: { forms: number; submissions: number; seats: number };
+  /** ISO date the paid plan renews */
+  renewsOn?: string;
+  /** A downgrade already scheduled for the end of the period */
+  scheduledChange?: { planId: string; effectiveOn: string };
+};
+
+export async function getBilling(): Promise<BillingData> {
+  // TODO: load the workspace's plan, current usage and renewal date.
+  return { planId: "free", billing: null, usage: { forms: 0, submissions: 0, seats: 1 } };
+}
+
+/* ---------- account ---------- */
+
+export type AccountData = {
+  name: string;
+  email: string;
+  /** false for people who only sign in with Google, so there's no password to change */
+  hasPassword: boolean;
+};
+
+export async function getAccount(): Promise<AccountData> {
+  // TODO: load the signed-in person's profile from your session/database.
+  return { name: "Guest", email: "", hasPassword: true };
+}
+
+
+/* ---------- forms list ---------- */
+
+export type FormListItem = {
+  id: string;
+  title: string;
+  /** e.g. "General", "Event registration" */
+  category: string;
+  status: FormStatus;
+  responses: number;
+  /** ISO date string */
+  updatedAt: string;
+  /** Public link, once published */
+  publicUrl?: string;
+};
+
+export type FormsData = {
+  forms: FormListItem[];
+  /** Responses received across all forms in the last 7 days */
+  responsesLast7Days: number;
+};
+
+export async function getForms(): Promise<FormsData> {
+  // TODO: load the workspace's forms (newest first) and the 7-day response count.
+  return { forms: [], responsesLast7Days: 0 };
+}
+
+/* ---------- AI form builder ---------- */
+
+export type FormDraftField = import("./templates").TField;
+
+export type FormDraft = {
+  title: string;
+  description?: string;
+  fields: TField[];
+};
+export type BuilderMessage = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  /** Present when the assistant has produced (or updated) a form */
+  draft?: FormDraft;
+};
+
+export type BuilderConversation = {
+  conversationId?: string;
+  messages: BuilderMessage[];
+};
+
+/** The person's most recent builder conversation, so it's still there when they come back. */
+export async function getBuilderConversation(): Promise<BuilderConversation> {
+  // TODO: load the saved conversation for the signed-in person.
+  return { messages: [] };
+}
+
+/* ---------- form editor ---------- */
+
+export type FormEditorData = {
+  form: FormDoc;
+  responses: FormResponse[];
+  planId: string;
+  emailProviderConnected: boolean;
+};
+
+/** Return null when the form doesn't exist or doesn't belong to the signed-in workspace (shows a 404). */
+export async function getFormEditorData(id: string): Promise<FormEditorData | null> {
+  // TODO: load the real form and its responses.
+  if (process.env.NODE_ENV === "production") return null;
+
+  // Development only: a demo form so you can try the editor before the backend exists.
+  return {
+    form: blankForm({
+      id,
+      publicUrl: `https://yourapp.com/f/untitled-form-${id.slice(0, 6)}`,
+      fields: [
+        { id: "demo-name", type: "text", label: "Full name", description: "", placeholder: "", required: true, options: [] },
+        { id: "demo-email", type: "email", label: "Email address", description: "", placeholder: "you@example.com", required: true, options: [] },
+      ],
+    }),
+    responses: [],
+    planId: "creator", // change to "free" to see the locked controls
+    emailProviderConnected: false,
+  };
 }
