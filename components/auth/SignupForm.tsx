@@ -12,7 +12,7 @@ import { signInWithProvider, signUpWithEmail, type Provider } from "@/lib/auth-c
 import { Field, FormError, SocialButtons, useAuthContext } from "./AuthParts";
 
 /** Where people land after creating an account. Change to your workspace route. */
-const AFTER_SIGNUP = "/dashboard";
+const AFTER_SIGNUP = "/onboarding";
 
 type Values = { name: string; email: string; password: string };
 type Errors = Partial<Record<keyof Values, string>>;

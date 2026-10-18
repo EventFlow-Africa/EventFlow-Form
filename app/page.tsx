@@ -7,6 +7,7 @@ import { MotionConfig, motion, useReducedMotion, animate, useInView, type Varian
 import { ArrowRight, ArrowUp, Check, ChevronDown, Pencil, Send, ShieldCheck, Sparkles } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import TemplateGallery from "@/components/templates/TemplateGallery";
+import PhoneMockup from "@/components/PhoneMockup"
 
 /*
   Colour tokens used below (inline hex so this file works without Tailwind config changes):
@@ -88,54 +89,6 @@ const FAQS = [
   },
 ];
 
-/* ---------- AI chat phone mockup ---------- */
-
-function PhoneMockup() {
-  const reduce = useReducedMotion();
-
-  return (
-    <div className="mx-auto w-[300px] overflow-hidden rounded-[2.25rem] border-[7px] border-[#5b6578] bg-white shadow-xl sm:w-[330px]">
-      <div className="flex items-center gap-1.5 border-b border-[#e3e8f0] px-4 py-3 text-xs font-semibold text-[#14246b]">
-        <Sparkles className="size-3.5" /> Create with AI
-      </div>
-
-      <div className="px-4 pb-4 pt-4">
-        <div className="flex justify-end">
-          <p className="max-w-[85%] rounded-xl rounded-br-sm bg-[#14246b] px-3.5 py-2.5 text-xs font-medium leading-snug text-white">
-            Create a registration form for my leadership summit
-          </p>
-        </div>
-
-        <p className="mt-3 text-[10px] text-[#5b6478]">Building your draft…</p>
-
-        <div className="mt-2 rounded-xl border border-[#e3e8f0] p-3.5 shadow-sm">
-          <p className="text-xs font-semibold text-[#0b1437]">Leadership Summit Registration</p>
-          <ul className="mt-3 space-y-2">
-            {CHAT_FIELDS.map((label, i) => (
-              <motion.li
-                key={label}
-                initial={reduce ? false : { opacity: 0, y: 8 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: reduce ? 0 : 0.2 + i * 0.2, duration: 0.35 }}
-                className="flex items-center gap-2 text-[11px] text-[#5b6478]"
-              >
-                <Check className="size-3 text-[#2a55d4]" aria-hidden /> {label}
-              </motion.li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="mt-8 flex items-center gap-2 rounded-full border border-[#e3e8f0] py-1.5 pl-3.5 pr-1.5">
-          <span className="flex-1 text-[11px] text-[#9aa3b5]">Ask for changes…</span>
-          <span className="grid size-6 place-items-center rounded-full bg-[#14246b] text-white">
-            <ArrowUp className="size-3.5" />
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function CountUp({
   from = 1,

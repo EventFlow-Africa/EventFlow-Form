@@ -2,10 +2,10 @@
   The one place to connect real authentication.
   Place at: lib/auth-client.ts
 
-  The signup, login and forgot-password forms call these functions. Replace the
-  bodies with your provider (Supabase, Clerk, NextAuth/Auth.js, your own API...).
-  Each function should resolve on success and throw an Error with a readable
-  message on failure; the forms show that message to the person.
+  The signup, login, forgot-password forms and the workspace sidebar call these
+  functions. Replace the bodies with your provider (Supabase, Clerk,
+  NextAuth/Auth.js, your own API...). Each function should resolve on success and
+  throw an Error with a readable message on failure; the UI shows that message.
 */
 
 export type Provider = "google";
@@ -26,5 +26,9 @@ export async function signInWithProvider(_provider: Provider): Promise<void> {
 
 /** Should send a recovery email. Resolve even if no account exists for that address. */
 export async function requestPasswordReset(_email: string): Promise<void> {
+  throw new Error(NOT_CONNECTED);
+}
+
+export async function signOut(): Promise<void> {
   throw new Error(NOT_CONNECTED);
 }

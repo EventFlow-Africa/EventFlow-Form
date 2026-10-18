@@ -24,11 +24,19 @@ type Props = {
   onUse?: (t: Template) => void;
   /** Public pages: where "Use template" links to */
   useHref?: (t: Template) => string;
+  /** Override the grid columns, e.g. on pages that have a sidebar */
+  gridClassName?: string;
 };
 
 const defaultHref = (t: Template) => `/signup?template=${t.id}`;
 
-export default function TemplateGallery({ templates = TEMPLATES, limit, onUse, useHref = defaultHref }: Props) {
+export default function TemplateGallery({
+  templates = TEMPLATES,
+  limit,
+  onUse,
+  useHref = defaultHref,
+  gridClassName = "sm:grid-cols-2 lg:grid-cols-3",
+}: Props) {
   const [category, setCategory] = useState("All");
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -91,7 +99,7 @@ export default function TemplateGallery({ templates = TEMPLATES, limit, onUse, u
       </div>
 
       {visible.length > 0 ? (
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className={`mt-8 grid gap-6 ${gridClassName}`}>
           {visible.map((t) => (
             <TemplateCard
               key={t.id}

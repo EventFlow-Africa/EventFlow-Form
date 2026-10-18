@@ -2,102 +2,14 @@
 
 /*
   Place at: app/pricing/page.tsx
+  Plan data now lives in lib/plans.ts so the upgrade modal shows the same prices.
 */
 
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import Navbar from "@/components/Navbar";
-
-type Plan = {
-  id: string;
-  name: string;
-  tagline: string;
-  monthly: number;
-  freeNote?: string;
-  cta: string;
-  badge?: string;
-  featured?: boolean;
-  features: string[];
-};
-
-const ANNUAL_DISCOUNT = 0.12;
-
-const PLANS: Plan[] = [
-  {
-    id: "free",
-    name: "Free",
-    tagline: "Your first idea, brought to life.",
-    monthly: 0,
-    freeNote: "Free forever · renews monthly",
-    cta: "Start for free",
-    features: [
-      "2 forms",
-      "100 submissions / month",
-      "1 workspace member",
-      "AI form builder & templates",
-      "EventFlow standard branding",
-    ],
-  },
-  {
-    id: "builder",
-    name: "Builder",
-    tagline: "A stronger brand. Better connections.",
-    monthly: 3800,
-    cta: "Choose Builder",
-    features: [
-      "5 forms",
-      "5,000 submissions / month",
-      "1 workspace member",
-      "AI form builder & templates",
-      "Custom branding & watermark removal",
-      "External redirects",
-      "Contacts & confirmation email",
-    ],
-  },
-  {
-    id: "creator",
-    name: "Creator",
-    tagline: "For teams ready to grow together.",
-    monthly: 8000,
-    cta: "Choose Creator",
-    badge: "For growing teams",
-    featured: true,
-    features: [
-      "15 forms",
-      "12,000 submissions / month",
-      "5 workspace members",
-      "AI form builder & templates",
-      "Custom branding & watermark removal",
-      "External redirects",
-      "Contacts & confirmation email",
-      "Conditional redirects & embedding",
-      "Custom domains & email sequences",
-      "Team permissions",
-    ],
-  },
-  {
-    id: "influencer",
-    name: "Influencer",
-    tagline: "More reach. More possibilities.",
-    monthly: 15000,
-    cta: "Choose Influencer",
-    features: [
-      "30 forms",
-      "30,000 submissions / month",
-      "12 workspace members",
-      "AI form builder & templates",
-      "Custom branding & watermark removal",
-      "External redirects",
-      "Contacts & confirmation email",
-      "Conditional redirects & embedding",
-      "Custom domains & email sequences",
-      "Team permissions",
-    ],
-  },
-];
-
-const naira = (n: number) => `₦${n.toLocaleString("en-US")}`;
+import { ANNUAL_DISCOUNT, PLANS, naira, priceFor } from "@/lib/plans";
 
 export default function PricingPage() {
   const [annual, setAnnual] = useState(false);
@@ -152,8 +64,7 @@ export default function PricingPage() {
           {/* Plans */}
           <div className="mt-12 grid gap-6 md:grid-cols-2">
             {PLANS.map((p) => {
-              const perMonth = annual ? Math.round(p.monthly * (1 - ANNUAL_DISCOUNT)) : p.monthly;
-              const yearly = perMonth * 12;
+              const { perMonth, yearly } = priceFor(p, annual);
               const billing = annual ? "yearly" : "monthly";
 
               return (
@@ -161,9 +72,7 @@ export default function PricingPage() {
                   key={p.id}
                   aria-labelledby={`plan-${p.id}`}
                   className={`flex flex-col rounded-2xl border bg-white p-8 ${
-                    p.featured
-                      ? "border-[#2a55d4]/60 shadow-xl shadow-[#14246b]/10"
-                      : "border-[#e3e8f0]"
+                    p.featured ? "border-[#2a55d4]/60 shadow-xl shadow-[#14246b]/10" : "border-[#e3e8f0]"
                   }`}
                 >
                   {p.badge && (
@@ -212,8 +121,8 @@ export default function PricingPage() {
           </div>
 
           <p className="mx-auto mt-10 max-w-3xl text-center text-sm text-[#5b6478]">
-            Prototype upgrades are simulated. No payment is collected. All plans are billed monthly, or yearly with a{" "}
-            {Math.round(ANNUAL_DISCOUNT * 100)}% saving. Allowances renew every month.
+            All plans are billed monthly, or yearly with a {Math.round(ANNUAL_DISCOUNT * 100)}% saving. Allowances renew
+            every month.
           </p>
         </div>
       </main>
