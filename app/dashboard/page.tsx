@@ -1,11 +1,11 @@
-import Link from "next/link";
+import { Suspense } from "react";
 import { getOverview } from "@/lib/workspace-data";
 import { getWorkspaceUser } from "@/lib/workspace-session";
 import { Inbox, FileText } from "lucide-react";
 import { RecentForms, Stat } from "@/components/workspace/OverviewSections";
 import { CreateFormFab } from "@/components/workspace/CreateFormFab";
 
-export default async function OverviewPage() {
+async function OverviewContent() {
   const [user, overview] = await Promise.all([getWorkspaceUser(), getOverview()]);
   const firstName = user.name.trim().split(/\s+/)[0] || "there";
 
@@ -35,5 +35,13 @@ export default async function OverviewPage() {
       {/* Floating create button */}
       <CreateFormFab />
     </div>
+  );
+}
+
+export default function OverviewPage() {
+  return (
+    <Suspense fallback={null}>
+      <OverviewContent />
+    </Suspense>
   );
 }

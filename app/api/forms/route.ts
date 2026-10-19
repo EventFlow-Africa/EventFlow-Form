@@ -1,0 +1,50 @@
+import { NextResponse } from "next/server";
+import { authorize } from "@/lib/api-auth";
+import { fieldsFromTemplate, newField } from "@/lib/form-types";
+import { FormLimitError, createForm } from "@/lib/forms-store";
+import { USE_CASES } from "@/lib/onboarding";
+import { getTemplate } from "@/lib/templates";
+
+export async function POST(request: Request) {
+  const auth = await authorize(request);
+  if ("error" in auth) return auth.error;
+
+  let body: { source?: unknown; templateId?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+
+  try {
+    if (body.source === "template") {
+      const template = typeof body.templateId === "string" ? getTemplate(body.templateId) : undefined;
+      if (!template) return NextResponse.json({ error: "That template doesn't exist." }, { status: 400 });
+
+      const id = await createForm(auth.uid, {
+        title: template.title,
+        description: template.subtitle,
+        purpose: USE_CASES.find((u) => u.category === template.category)?.label ?? "General",
+        submitText: template.ctaLabel,
+        fields: fieldsFromTemplate(template.fields),
+      });
+      return NextResponse.json({ id });
+    }
+
+    if (body.source === "blank") {
+      const id = await createForm(auth.uid, {
+        fields: [
+          { ...newField("text"), label: "Full name", required: true },
+          { ...newField("email"), label: "Email address", required: true },
+        ],
+      });
+      return NextResponse.json({ id });
+    }
+
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  } catch (err) {
+    if (err instanceof FormLimitError) return NextResponse.json({ error: err.message }, { status: 403 });
+    console.error("[forms] couldn't create:", err);
+    return NextResponse.json({ error: "Couldn't create the form. Please try again." }, { status: 500 });
+  }
+}

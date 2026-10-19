@@ -2,18 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import Logo from "@/components/Logo";
 import type { WorkspaceUser } from "@/lib/workspace-session";
 import { NAV_ITEMS, isNavActive } from "./nav";
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("") || "?";
+import { ProfileMenu } from "./ProfileMenu";
+import { SidebarCreateButton } from "./SidebarCreateButton";
 
 const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40";
 
@@ -33,6 +27,7 @@ export default function Sidebar({
   user: WorkspaceUser;
 }) {
   const pathname = usePathname();
+  const { email, image } = user;
 
   return (
     <aside
@@ -72,6 +67,13 @@ export default function Sidebar({
         )}
       </div>
 
+      {/* Mobile-only create button (the drawer is the only version that has onClose) */}
+      {onClose && (
+        <div className="mt-6 px-3">
+          <SidebarCreateButton onNavigate={onNavigate} />
+        </div>
+      )}
+
       {/* Section label */}
       {collapsed ? (
         <div className="mx-4 my-5 h-px bg-white/10" aria-hidden />
@@ -105,18 +107,14 @@ export default function Sidebar({
       </nav>
 
       {/* Account */}
-      <div className={`pb-3 ${collapsed ? "px-3" : "px-4"}`}>
-        <button
-          type="button"
-          onClick={onSignOut}
-          title={collapsed ? "Sign out" : undefined}
-          className={`mt-3 flex h-11 w-full items-center gap-2.5 rounded-xl text-sm text-white/60 transition hover:bg-white/5 hover:text-white ${focusRing} ${
-            collapsed ? "justify-center" : "px-5"
-          }`}
-        >
-          <LogOut className="size-[18px] shrink-0" aria-hidden />
-          <span className={collapsed ? "sr-only" : ""}>Sign out</span>
-        </button>
+      <div className="border-t border-white/10 p-3">
+        <ProfileMenu
+          name={user.name}
+          email={email}
+          image={image}
+          collapsed={collapsed}
+          onSignOut={onSignOut}
+        />
       </div>
     </aside>
   );

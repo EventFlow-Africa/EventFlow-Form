@@ -1,8 +1,4 @@
-/*
-  Place at: app/dashboard/layout.tsx
-  Every page under /dashboard gets the sidebar automatically.
-*/
-
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import WorkspaceShell from "@/components/workspace/WorkspaceShell";
 import { getWorkspaceUser } from "@/lib/workspace-session";
@@ -12,7 +8,24 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+async function AuthedShell({ children }: { children: React.ReactNode }) {
   const user = await getWorkspaceUser();
   return <WorkspaceShell user={user}>{children}</WorkspaceShell>;
+}
+
+function ShellSkeleton() {
+  return (
+    <div className="flex min-h-screen bg-[#f7f9fd]">
+      <div className="hidden w-[15rem] shrink-0 bg-[#081030] lg:block" />
+      <div className="flex-1" />
+    </div>
+  );
+}
+
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<ShellSkeleton />}>
+      <AuthedShell>{children}</AuthedShell>
+    </Suspense>
+  );
 }

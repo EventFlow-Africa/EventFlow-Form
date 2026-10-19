@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { FilePlus, Plus, Sparkles, Upload } from "lucide-react";
 
-const OPTIONS = [
+export const CREATE_OPTIONS = [
   { label: "Build with AI", desc: "Describe it, we create it", href: "/dashboard/build", icon: Sparkles },
   { label: "Start from scratch", desc: "Begin with a blank form", href: "/dashboard/forms/new", icon: FilePlus },
   { label: "Import form", desc: "Bring in an existing form", href: "/dashboard/forms/import", icon: Upload },
@@ -43,7 +43,7 @@ export function CreateFormFab() {
             transition={{ duration: 0.18 }}
             className="w-64 origin-bottom-right overflow-hidden rounded-2xl border border-[#e3e8f0] bg-white p-1.5 shadow-xl"
           >
-            {OPTIONS.map(({ label, desc, href, icon: Icon }) => (
+            {CREATE_OPTIONS.map(({ label, desc, href, icon: Icon }) => (
               <Link
                 key={label}
                 href={href}

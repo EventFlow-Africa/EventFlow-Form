@@ -1,0 +1,115 @@
+import {
+  DEFAULT_AFTER_SUBMIT,
+  DEFAULT_CONFIRMATION_EMAIL,
+  FONTS,
+  PURPOSES,
+  THEMES,
+  TYPE_LABEL,
+  isWebUrl,
+  type AfterSubmit,
+  type FieldType,
+  type FontId,
+  type FormDoc,
+  type FormField,
+  type ThemeId,
+} from "./form-types";
+import type { Capabilities } from "./plans";
+
+export const ALL_CAPABILITIES: Capabilities = {
+  branding: true,
+  redirects: true,
+  confirmationEmail: true,
+  conditionalRedirects: true,
+  embed: true,
+};
+
+/** The parts of a form the editor is allowed to change. */
+export type EditableForm = Pick<
+  FormDoc,
+  | "title" | "description" | "purpose" | "submitText" | "showLogo" | "logoUrl" | "headerImageUrl"
+  | "backgroundImageUrl" | "theme" | "font" | "fields" | "afterSubmit" | "confirmationEmail" | "closedMessage"
+>;
+
+const FIELD_TYPES = Object.keys(TYPE_LABEL) as FieldType[];
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+const obj = (v: unknown): Record<string, unknown> =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+const str = (v: unknown, max: number, fallback = "") => (typeof v === "string" ? v.slice(0, max) : fallback);
+const url = (v: unknown) => {
+  const s = str(v, 2000).trim();
+  return s && isWebUrl(s) ? s : "";
+};
+
+/** Never trust the browser: keep only known fields, limit sizes, and apply the plan's rules. */
+export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableForm {
+  const d = obj(input);
+
+  /* questions */
+  const seen = new Set<string>();
+  const fields: FormField[] = [];
+  for (const raw of (Array.isArray(d.fields) ? d.fields : []).slice(0, 100)) {
+    const f = obj(raw);
+    const type = FIELD_TYPES.includes(f.type as FieldType) ? (f.type as FieldType) : "text";
+    let id = typeof f.id === "string" && ID_RE.test(f.id) ? f.id : crypto.randomUUID();
+    if (seen.has(id)) id = crypto.randomUUID();
+    seen.add(id);
+    fields.push({
+      id,
+      type,
+      label: str(f.label, 300),
+      description: str(f.description, 1000),
+      placeholder: str(f.placeholder, 300),
+      required: type === "heading" ? false : f.required === true,
+      options: Array.isArray(f.options) ? f.options.slice(0, 50).map((o) => str(o, 200)) : [],
+    });
+  }
+
+  /* after submit */
+  const a = obj(d.afterSubmit);
+  let mode: AfterSubmit["mode"] = a.mode === "redirect" || a.mode === "conditional" ? a.mode : "message";
+  if (mode === "redirect" && !caps.redirects) mode = "message";
+  if (mode === "conditional" && !caps.conditionalRedirects) mode = "message";
+  const afterSubmit: AfterSubmit = {
+    mode,
+    heading: str(a.heading, 200, DEFAULT_AFTER_SUBMIT.heading),
+    message: str(a.message, 2000, DEFAULT_AFTER_SUBMIT.message),
+    nextStep: str(a.nextStep, 500),
+    redirectUrl: url(a.redirectUrl),
+    conditionalFieldId: str(a.conditionalFieldId, 64),
+    rules: (Array.isArray(a.rules) ? a.rules : []).slice(0, 50).map((r) => {
+      const x = obj(r);
+      return { option: str(x.option, 200), url: url(x.url) };
+    }),
+    fallbackUrl: url(a.fallbackUrl),
+  };
+
+  /* confirmation email */
+  const e = obj(d.confirmationEmail);
+  const confirmationEmail = {
+    enabled: caps.confirmationEmail && e.enabled === true,
+    subject: str(e.subject, 200, DEFAULT_CONFIRMATION_EMAIL.subject),
+    message: str(e.message, 5000, DEFAULT_CONFIRMATION_EMAIL.message),
+  };
+
+  /* design: Free forms keep the EventFlow look */
+  const theme: ThemeId = caps.branding && typeof d.theme === "string" && d.theme in THEMES ? (d.theme as ThemeId) : "navy";
+  const font: FontId = caps.branding && typeof d.font === "string" && d.font in FONTS ? (d.font as FontId) : "clean";
+
+  return {
+    title: str(d.title, 120, "Untitled form"),
+    description: str(d.description, 1000),
+    purpose: typeof d.purpose === "string" && PURPOSES.includes(d.purpose) ? d.purpose : "General",
+    submitText: str(d.submitText, 60, "Submit"),
+    showLogo: caps.branding ? d.showLogo !== false : true,
+    logoUrl: caps.branding ? url(d.logoUrl) : "",
+    headerImageUrl: caps.branding ? url(d.headerImageUrl) : "",
+    backgroundImageUrl: caps.branding ? url(d.backgroundImageUrl) : "",
+    theme,
+    font,
+    fields,
+    afterSubmit,
+    confirmationEmail,
+    closedMessage: str(d.closedMessage, 500, "This form is no longer accepting responses."),
+  };
+}

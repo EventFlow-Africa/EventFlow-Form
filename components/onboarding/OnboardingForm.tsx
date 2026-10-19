@@ -1,36 +1,22 @@
 "use client";
 
-/*
-  Place at: components/onboarding/OnboardingForm.tsx
-*/
-
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import Logo from "@/components/Logo";
 import Listbox from "@/components/ui/Listbox";
 import { useAuthContext } from "@/components/auth/AuthParts";
+import { USE_CASES } from "@/lib/onboarding";
 import { completeOnboarding } from "@/lib/workspace-client";
 
-/** Where people land once onboarding is done. Change to your workspace route. */
+/** Where people land once onboarding is done. */
 const AFTER_ONBOARDING = "/dashboard";
 
-/** Each answer maps to a template category so the workspace can suggest the right templates. */
-const USE_CASES = [
-  { label: "Event registration", category: "Events" },
-  { label: "Lead generation", category: "Leads" },
-  { label: "Application", category: "Applications" },
-  { label: "Survey / feedback", category: "Surveys" },
-  { label: "Contact / enquiry", category: "Business" },
-  { label: "Waitlist", category: "Product launches" },
-  { label: "General", category: undefined },
-];
-
-export default function OnboardingForm() {
+export default function OnboardingForm({ defaultName = "" }: { defaultName?: string }) {
   const router = useRouter();
   const { template, qs } = useAuthContext();
 
-  const [name, setName] = useState("");
+  const [name, setName] = useState(defaultName);
   const [nameError, setNameError] = useState("");
   const [useCase, setUseCase] = useState(
     // If they arrived from a template, start on the matching answer.
@@ -53,7 +39,6 @@ export default function OnboardingForm() {
       router.push(`${AFTER_ONBOARDING}${qs}`);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
-    } finally {
       setBusy(false);
     }
   };

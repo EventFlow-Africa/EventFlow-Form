@@ -1,0 +1,55 @@
+import { NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
+import { authorize } from "@/lib/api-auth";
+import { sanitizeFormInput } from "@/lib/form-validate";
+import { deleteOwnedForm, getOwnedForm } from "@/lib/forms-store";
+import { capabilitiesFor } from "@/lib/plans";
+import { getUserProfile } from "@/lib/user-profile";
+
+/** Autosave from the editor. */
+export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await authorize(request);
+  if ("error" in auth) return auth.error;
+
+  if (Number(request.headers.get("content-length") ?? 0) > 500_000) {
+    return NextResponse.json({ error: "This form is too large to save." }, { status: 413 });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+
+  const { id } = await params;
+  try {
+    const owned = await getOwnedForm(auth.uid, id);
+    if (!owned) return NextResponse.json({ error: "That form wasn't found." }, { status: 404 });
+
+    // The plan's rules are applied here, so they can't be skipped from the browser.
+    const profile = await getUserProfile(auth.uid);
+    const clean = sanitizeFormInput(body, capabilitiesFor(profile?.plan ?? "free"));
+
+    await owned.ref.update({ ...clean, updatedAt: FieldValue.serverTimestamp() });
+    return NextResponse.json({ updatedAt: new Date().toISOString() });
+  } catch (err) {
+    console.error("[forms] couldn't save:", err);
+    return NextResponse.json({ error: "Couldn't save your changes. Please try again." }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await authorize(request);
+  if ("error" in auth) return auth.error;
+
+  const { id } = await params;
+  try {
+    const deleted = await deleteOwnedForm(auth.uid, id);
+    if (!deleted) return NextResponse.json({ error: "That form wasn't found." }, { status: 404 });
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("[forms] couldn't delete:", err);
+    return NextResponse.json({ error: "Couldn't delete the form. Please try again." }, { status: 500 });
+  }
+}

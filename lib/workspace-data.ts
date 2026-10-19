@@ -6,7 +6,12 @@
   Until then the pages render their empty states.
 */
 import type { TField } from "./templates";
-import { blankForm, type FormDoc, type FormResponse } from "./form-types";
+import { redirect } from "next/navigation";
+import { getSession } from "./session";
+import { listFormItems } from "./forms-store";
+import type { FormDoc, FormResponse } from "./form-types";
+import { getFormForEditor } from "./forms-store";
+import { getUserProfile } from "./user-profile";
 export type FormStatus = "draft" | "published";
 
 export type RecentForm = {
@@ -246,8 +251,12 @@ export type FormsData = {
 };
 
 export async function getForms(): Promise<FormsData> {
-  // TODO: load the workspace's forms (newest first) and the 7-day response count.
-  return { forms: [], responsesLast7Days: 0 };
+  const session = await getSession();
+  if (!session) redirect("/login");
+
+  const forms = await listFormItems(session.uid);
+  // TODO: count real responses from the last 7 days once responses are stored.
+  return { forms, responsesLast7Days: 0 };
 }
 
 /* ---------- AI form builder ---------- */
@@ -289,21 +298,17 @@ export type FormEditorData = {
 
 /** Return null when the form doesn't exist or doesn't belong to the signed-in workspace (shows a 404). */
 export async function getFormEditorData(id: string): Promise<FormEditorData | null> {
-  // TODO: load the real form and its responses.
-  if (process.env.NODE_ENV === "production") return null;
+  const session = await getSession();
+  if (!session) redirect("/login");
 
-  // Development only: a demo form so you can try the editor before the backend exists.
+  const found = await getFormForEditor(session.uid, id);
+  if (!found) return null; // not found, or not this person's form: shows a 404
+
+  const profile = await getUserProfile(session.uid);
   return {
-    form: blankForm({
-      id,
-      publicUrl: `https://yourapp.com/f/untitled-form-${id.slice(0, 6)}`,
-      fields: [
-        { id: "demo-name", type: "text", label: "Full name", description: "", placeholder: "", required: true, options: [] },
-        { id: "demo-email", type: "email", label: "Email address", description: "", placeholder: "you@example.com", required: true, options: [] },
-      ],
-    }),
-    responses: [],
-    planId: "creator", // change to "free" to see the locked controls
-    emailProviderConnected: false,
+    form: found.form,
+    responses: found.responses,
+    planId: profile?.plan ?? "free",
+    emailProviderConnected: false, // TODO: true once an email provider is connected
   };
 }

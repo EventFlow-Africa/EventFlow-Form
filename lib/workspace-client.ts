@@ -10,17 +10,49 @@ import type { BuilderMessage, Domain, FormDraft, FormListItem, Invitation, Seque
 import type { FormDoc } from "./form-types";
 const NOT_CONNECTED = "The workspace isn't connected yet. Add your backend in lib/workspace-client.ts.";
 
+async function request<T>(url: string, method: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((data as { error?: string } | null)?.error ?? "Something went wrong. Please try again.");
+  return data as T;
+}
+
 /** Save the display name and what the person will use forms for. */
-export async function completeOnboarding(_input: { name: string; useCase: string }): Promise<void> {
-  throw new Error(NOT_CONNECTED);
+/** Save the display name and what the person will use forms for. */
+export async function completeOnboarding(input: { name: string; useCase: string }): Promise<void> {
+  const res = await fetch("/api/onboarding", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(data?.error ?? "Couldn't save your details. Please try again.");
+  }
 }
 
 /**
  * Create a draft form from a template (see lib/templates.ts for its fields) and
  * return the new form's id. The templates page then opens /dashboard/forms/{id}.
  */
-export async function createFormFromTemplate(_templateId: string): Promise<{ id: string }> {
-  throw new Error(NOT_CONNECTED);
+export async function createFormFromTemplate(templateId: string): Promise<{ id: string }> {
+  return request("/api/forms", "POST", { source: "template", templateId });
+}
+
+export async function createBlankForm(): Promise<{ id: string }> {
+  return request("/api/forms", "POST", { source: "blank" });
+}
+
+export async function duplicateForm(formId: string): Promise<FormListItem> {
+  return request(`/api/forms/${encodeURIComponent(formId)}/duplicate`, "POST");
+}
+
+export async function deleteForm(formId: string): Promise<void> {
+  await request(`/api/forms/${encodeURIComponent(formId)}`, "DELETE");
 }
 
 /** Save the follow-up email sequence for the workspace. */
@@ -114,23 +146,6 @@ export async function cancelScheduledChange(): Promise<void> {
   throw new Error(NOT_CONNECTED);
 }
 
-/* ---------- forms ---------- */
-
-/** Copy a form (as a draft) and return the new one. Enforce the plan's form limit on the server. */
-export async function duplicateForm(_formId: string): Promise<FormListItem> {
-  throw new Error(NOT_CONNECTED);
-}
-
-/** Permanently delete a form and its responses. */
-export async function deleteForm(_formId: string): Promise<void> {
-  throw new Error(NOT_CONNECTED);
-}
-
-/** Create an empty draft form (no fields yet) and return its id. Enforce the plan's form limit on the server. */
-export async function createBlankForm(): Promise<{ id: string }> {
-  throw new Error(NOT_CONNECTED);
-}
-
 /* ---------- AI form builder ---------- */
 
 /**
@@ -155,30 +170,22 @@ export async function createFormFromDraft(_input: {
 
 /* ---------- form editor ---------- */
 
-/**
- * Autosave. Called often, so keep it quick. The server must ignore status, slug and publicUrl
- * here (they have their own calls), and must reject branding, redirect or confirmation-email
- * settings the workspace's plan doesn't include.
- */
-export async function saveForm(_form: FormDoc): Promise<{ updatedAt: string }> {
-  throw new Error(NOT_CONNECTED);
+export async function saveForm(form: FormDoc): Promise<{ updatedAt: string }> {
+  return request(`/api/forms/${encodeURIComponent(form.id)}`, "PUT", form);
 }
 
-/** Make the form live. Return its public link. */
-export async function publishForm(_formId: string): Promise<{ publicUrl: string }> {
-  throw new Error(NOT_CONNECTED);
+export async function publishForm(formId: string): Promise<{ publicUrl: string }> {
+  return request(`/api/forms/${encodeURIComponent(formId)}/publish`, "POST");
 }
 
-/** Stop accepting responses (back to draft). */
-export async function unpublishForm(_formId: string): Promise<void> {
-  throw new Error(NOT_CONNECTED);
+export async function unpublishForm(formId: string): Promise<void> {
+  await request(`/api/forms/${encodeURIComponent(formId)}/publish`, "DELETE");
 }
 
-/** Change the public link. Must be unique; throw a readable error such as "That link is taken." */
-export async function updateFormSlug(_formId: string, _slug: string): Promise<{ slug: string; publicUrl: string }> {
-  throw new Error(NOT_CONNECTED);
+export async function updateFormSlug(formId: string, slug: string): Promise<{ slug: string; publicUrl: string }> {
+  return request(`/api/forms/${encodeURIComponent(formId)}/slug`, "PUT", { slug });
 }
 
-export async function deleteAllResponses(_formId: string): Promise<void> {
-  throw new Error(NOT_CONNECTED);
+export async function deleteAllResponses(formId: string): Promise<void> {
+  await request(`/api/forms/${encodeURIComponent(formId)}/responses`, "DELETE");
 }

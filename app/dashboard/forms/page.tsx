@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LayoutTemplate, Plus } from "lucide-react";
@@ -6,7 +7,7 @@ import { getForms } from "@/lib/workspace-data";
 
 export const metadata: Metadata = { title: "Forms | EventFlow Forms" };
 
-export default async function FormsPage() {
+async function FormsContent() {
   const data = await getForms();
 
   return (
@@ -36,5 +37,13 @@ export default async function FormsPage() {
 
       <FormsList initial={data.forms} responsesLast7Days={data.responsesLast7Days} />
     </>
+  );
+}
+
+export default function FormsPage() {
+  return (
+    <Suspense fallback={null}>
+      <FormsContent />
+    </Suspense>
   );
 }
