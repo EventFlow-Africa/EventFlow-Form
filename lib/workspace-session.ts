@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { getFormTotals } from "./forms-store";
 import { getPlan } from "./plans";
 import { getSession } from "./session";
 import { getUserProfile } from "./user-profile";
@@ -24,7 +25,7 @@ export async function getWorkspaceUser(): Promise<WorkspaceUser> {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const profile = await getUserProfile(session.uid);
+  const [profile, totals] = await Promise.all([getUserProfile(session.uid), getFormTotals(session.uid)]);
   if (!profile?.onboarded) redirect("/onboarding");
 
   const planId = getPlan(profile.plan) ? profile.plan : "free";
@@ -36,8 +37,8 @@ export async function getWorkspaceUser(): Promise<WorkspaceUser> {
     image: session.picture ?? null,
     plan: plan.name,
     planId,
-    formsUsed: 0, // TODO: count this workspace's forms once forms are stored in Firestore
+    formsUsed: totals.forms,
     formsLimit: plan.limits.forms,
-    responses: 0, // TODO: total responses once forms are stored
+    responses: totals.responses,
   };
 }

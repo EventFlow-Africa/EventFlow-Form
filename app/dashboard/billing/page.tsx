@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import BillingPlans from "@/components/workspace/BillingPlans";
+
 import { getPlan } from "@/lib/plans";
 import { getBilling } from "@/lib/workspace-data";
 
@@ -9,7 +11,7 @@ const num = (n: number) => n.toLocaleString("en-US");
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
-export default async function BillingPage() {
+async function BillingContent() {
   const billing = await getBilling();
   const plan = getPlan(billing.planId) ?? getPlan("free")!;
 
@@ -47,5 +49,13 @@ export default async function BillingPage() {
 
       <BillingPlans data={billing} />
     </div>
+  );
+}
+
+export default function BillingPage() {
+  return (
+    <Suspense fallback={null}>
+      <BillingContent />
+    </Suspense>
   );
 }

@@ -26,7 +26,7 @@ type Props = {
   /** false on plans without custom branding: the form keeps EventFlow's look */
   branding?: boolean;
   /** Live mode: save the response. Return a redirectUrl to override where people go next. */
-  onSubmit?: (answers: Answers) => Promise<{ redirectUrl?: string } | void>;
+    onSubmit?: (answers: Answers, extra?: { website?: string }) => Promise<{ redirectUrl?: string } | void>;
 };
 
 const inputCls =
@@ -75,9 +75,13 @@ export default function FormRenderer({ form, preview = false, branding = true, o
       return;
     }
 
+        // Hidden trap field: real people never see or fill it in.
+    const website =
+      ((e.currentTarget as unknown as HTMLFormElement).elements.namedItem("website") as HTMLInputElement | null)?.value ?? "";
+
     setBusy(true);
     try {
-      const result = await onSubmit?.(answers);
+      const result = await onSubmit?.(answers, { website });
       const target = result?.redirectUrl || redirectTarget(form, answers);
       if (target) {
         window.location.assign(target);
@@ -284,6 +288,17 @@ export default function FormRenderer({ form, preview = false, branding = true, o
                   ),
                 )}
               </div>
+
+              {!preview && (
+                <input
+                  type="text"
+                  name="website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  aria-hidden="true"
+                  className="absolute -left-[9999px] size-px opacity-0"
+                />
+              )}
 
               {error && (
                 <p role="alert" className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">

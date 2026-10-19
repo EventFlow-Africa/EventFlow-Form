@@ -5,13 +5,14 @@
   Server-side helpers. Replace the bodies with real queries.
   Until then the pages render their empty states.
 */
-import type { TField } from "./templates";
 import { redirect } from "next/navigation";
-import { getSession } from "./session";
-import { listFormItems } from "./forms-store";
+import type { TField } from "./templates";
 import type { FormDoc, FormResponse } from "./form-types";
-import { getFormForEditor } from "./forms-store";
+import { getFormForEditor, getFormTotals, getUsageSummary, listFormItems } from "./forms-store";
+import { getPlan } from "./plans";
+import { getSession } from "./session";
 import { getUserProfile } from "./user-profile";
+
 export type FormStatus = "draft" | "published";
 
 export type RecentForm = {
@@ -37,11 +38,36 @@ export type WorkspaceOverview = {
 };
 
 export async function getOverview(): Promise<WorkspaceOverview> {
-  // TODO: load real numbers for the signed-in workspace.
+  const session = await getSession();
+  if (!session) redirect("/login");
+
+  const [forms, usage, profile] = await Promise.all([
+    listFormItems(session.uid),
+    getUsageSummary(session.uid),
+    getUserProfile(session.uid),
+  ]);
+  const plan = getPlan(profile?.plan ?? "free") ?? getPlan("free")!;
+
   return {
-    stats: { forms: 0, totalResponses: 0, responsesThisWeek: 0 },
-    recentForms: [],
-    plan: { name: "Free", formsUsed: 0, formsLimit: 2, submissionsUsed: 0, submissionsLimit: 100 },
+    stats: {
+      forms: forms.length,
+      totalResponses: forms.reduce((sum, f) => sum + f.responses, 0),
+      responsesThisWeek: usage.responsesLast7Days,
+    },
+    recentForms: forms.slice(0, 5).map((f) => ({
+      id: f.id,
+      title: f.title,
+      status: f.status,
+      responses: f.responses,
+      updatedAt: f.updatedAt,
+    })),
+    plan: {
+      name: plan.name,
+      formsUsed: forms.length,
+      formsLimit: plan.limits.forms,
+      submissionsUsed: usage.submissionsThisMonth,
+      submissionsLimit: plan.limits.submissions,
+    },
   };
 }
 
@@ -210,8 +236,25 @@ export type BillingData = {
 };
 
 export async function getBilling(): Promise<BillingData> {
-  // TODO: load the workspace's plan, current usage and renewal date.
-  return { planId: "free", billing: null, usage: { forms: 0, submissions: 0, seats: 1 } };
+  const session = await getSession();
+  if (!session) redirect("/login");
+
+  const [totals, usage, profile] = await Promise.all([
+    getFormTotals(session.uid),
+    getUsageSummary(session.uid),
+    getUserProfile(session.uid),
+  ]);
+  const planId = getPlan(profile?.plan ?? "free") ? (profile?.plan ?? "free") : "free";
+
+  return {
+    planId,
+    billing: null, // TODO: monthly or yearly once payments are connected
+    usage: {
+      forms: totals.forms,
+      submissions: usage.submissionsThisMonth,
+      seats: 1, // TODO: count real team members once the Team page is connected
+    },
+  };
 }
 
 /* ---------- account ---------- */
@@ -254,9 +297,8 @@ export async function getForms(): Promise<FormsData> {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const forms = await listFormItems(session.uid);
-  // TODO: count real responses from the last 7 days once responses are stored.
-  return { forms, responsesLast7Days: 0 };
+  const [forms, usage] = await Promise.all([listFormItems(session.uid), getUsageSummary(session.uid)]);
+  return { forms, responsesLast7Days: usage.responsesLast7Days };
 }
 
 /* ---------- AI form builder ---------- */

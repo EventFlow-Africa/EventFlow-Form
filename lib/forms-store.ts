@@ -1,8 +1,18 @@
-import { FieldValue, type DocumentData, type Timestamp } from "firebase-admin/firestore";
+import { AggregateField, FieldValue, type DocumentData, type Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "./firebase-admin";
-import { blankForm, validateForPublish, type Answers, type FormDoc, type FormResponse } from "./form-types";
+import {
+  DEFAULT_CONFIRMATION_EMAIL,
+  blankForm,
+  validateAnswers,
+  validateForPublish,
+  type Answers,
+  type FormDoc,
+  type FormField,
+  type FormResponse,
+} from "./form-types";
 import { ALL_CAPABILITIES, sanitizeFormInput } from "./form-validate";
-import { getPlan } from "./plans";
+import { connection } from "next/server";
+import { capabilitiesFor, getPlan } from "./plans";
 import { getUserProfile } from "./user-profile";
 import type { FormListItem } from "./workspace-data";
 
@@ -212,4 +222,107 @@ export async function deleteOwnedResponses(uid: string, id: string) {
   if (!snap) throw new HttpError(404, "That form wasn't found.");
   await adminDb.recursiveDelete(snap.ref.collection("responses"));
   await snap.ref.update({ responseCount: 0 });
+}
+
+/* ---------- the public form ---------- */
+
+async function findBySlug(slug: string) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 80) return null;
+  const q = await formsCol.where("slug", "==", slug).limit(1).get();
+  return q.empty ? null : q.docs[0];
+}
+
+/** What anyone with the link can see. Owner details and the confirmation-email draft are never included. */
+export async function getPublicForm(slug: string) {
+  await connection(); // always read at request time
+  const snap = await findBySlug(slug);
+  if (!snap) return null;
+
+  const ownerId = String(snap.get("ownerId") ?? "");
+  const profile = ownerId ? await getUserProfile(ownerId) : null;
+  const form = toFormDoc(snap.id, snap.data() ?? {});
+
+  return {
+    form: { ...form, confirmationEmail: { ...DEFAULT_CONFIRMATION_EMAIL } },
+    branding: capabilitiesFor(profile?.plan ?? "free").branding,
+  };
+}
+
+/** Keep only answers to real questions, as trimmed text of a sensible size. */
+function cleanAnswers(fields: FormField[], raw: Record<string, unknown>): Answers {
+  const out: Answers = {};
+  for (const f of fields) {
+    if (f.type === "heading") continue;
+    const v = raw[f.id];
+    if (Array.isArray(v)) {
+      out[f.id] = v.filter((x): x is string => typeof x === "string").slice(0, 50).map((x) => x.slice(0, 500));
+    } else if (typeof v === "string") {
+      out[f.id] = v.trim().slice(0, f.type === "textarea" ? 5000 : 1000);
+    }
+  }
+  return out;
+}
+
+export async function saveResponse(slug: string, rawAnswers: unknown): Promise<void> {
+  const snap = await findBySlug(slug);
+  if (!snap) throw new HttpError(404, "This form doesn't exist.");
+
+  const form = toFormDoc(snap.id, snap.data() ?? {});
+  if (form.status !== "published") throw new HttpError(403, form.closedMessage);
+
+  const raw = rawAnswers && typeof rawAnswers === "object" && !Array.isArray(rawAnswers) ? (rawAnswers as Record<string, unknown>) : {};
+  const answers = cleanAnswers(form.fields, raw);
+  if (Object.keys(validateAnswers(form.fields, answers)).length) {
+    throw new HttpError(400, "Please check your answers and try again.");
+  }
+
+  // The owner's monthly submission allowance.
+  const ownerId = String(snap.get("ownerId") ?? "");
+  const profile = await getUserProfile(ownerId);
+  const limit = (getPlan(profile?.plan ?? "free") ?? getPlan("free")!).limits.submissions;
+  const now = new Date();
+  const month = now.toISOString().slice(0, 7); // e.g. 2026-10
+  const day = now.toISOString().slice(0, 10); // e.g. 2026-10-18
+  const usageRef = adminDb.collection("usage").doc(`${ownerId}_${month}`);
+  const dailyRef = adminDb.collection("usage_daily").doc(`${ownerId}_${day}`);
+  const responseRef = snap.ref.collection("responses").doc();
+
+  await adminDb.runTransaction(async (tx) => {
+    const usage = await tx.get(usageRef);
+    const used = usage.exists ? Number(usage.get("submissions") ?? 0) : 0;
+    if (used >= limit) throw new HttpError(403, "This form isn't accepting responses right now.");
+
+    tx.set(responseRef, { answers, submittedAt: FieldValue.serverTimestamp() });
+    tx.update(snap.ref, { responseCount: FieldValue.increment(1) });
+    tx.set(usageRef, { ownerId, month, submissions: FieldValue.increment(1) }, { merge: true });
+    tx.set(dailyRef, { ownerId, day, submissions: FieldValue.increment(1) }, { merge: true });
+  });
+}
+
+/* ---------- numbers for the dashboard ---------- */
+
+/** How many forms and total responses this person has (counted by Firestore, so it stays cheap). */
+export async function getFormTotals(uid: string) {
+  const agg = await formsCol
+    .where("ownerId", "==", uid)
+    .aggregate({ forms: AggregateField.count(), responses: AggregateField.sum("responseCount") })
+    .get();
+  const d = agg.data();
+  return { forms: d.forms, responses: Number(d.responses ?? 0) };
+}
+
+/** This month's submissions, and submissions over the last 7 days (today plus the 6 days before). */
+export async function getUsageSummary(uid: string) {
+  await connection();
+  const now = new Date();
+  const monthRef = adminDb.collection("usage").doc(`${uid}_${now.toISOString().slice(0, 7)}`);
+  const dayRefs = Array.from({ length: 7 }, (_, i) =>
+    adminDb.collection("usage_daily").doc(`${uid}_${new Date(now.getTime() - i * 86_400_000).toISOString().slice(0, 10)}`),
+  );
+
+  const [month, ...days] = await adminDb.getAll(monthRef, ...dayRefs);
+  return {
+    submissionsThisMonth: Number(month.get("submissions") ?? 0),
+    responsesLast7Days: days.reduce((sum, d) => sum + Number(d.get("submissions") ?? 0), 0),
+  };
 }
