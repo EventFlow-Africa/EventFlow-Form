@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server";
+import { HttpError } from "./forms-store";
 import { getSession } from "./session";
+import { resolveWorkspace, roleAtLeast, type Role } from "./workspace";
 
-/** For API routes: same-site requests from a signed-in person only. */
-export async function authorize(request: Request): Promise<{ uid: string } | { error: NextResponse }> {
+export type Authorized = { userId: string; workspaceId: string; role: Role };
+
+/** For API routes: same-site requests from a signed-in person with at least the given role. */
+export async function authorize(
+  request: Request,
+  min: Role = "viewer",
+): Promise<Authorized | { error: NextResponse }> {
   const origin = request.headers.get("origin");
   if (origin) {
     let sameSite = false;
@@ -16,5 +23,17 @@ export async function authorize(request: Request): Promise<{ uid: string } | { e
 
   const session = await getSession();
   if (!session) return { error: NextResponse.json({ error: "Please sign in again." }, { status: 401 }) };
-  return { uid: session.uid };
+
+  const { workspaceId, role } = await resolveWorkspace(session.uid);
+  if (!roleAtLeast(role, min)) {
+    return { error: NextResponse.json({ error: "You don't have permission to do that." }, { status: 403 }) };
+  }
+  return { userId: session.uid, workspaceId, role };
+}
+
+/** One place to turn a thrown error into a response. */
+export function failure(err: unknown, fallback: string) {
+  if (err instanceof HttpError) return NextResponse.json({ error: err.message }, { status: err.status });
+  console.error("[api]", err);
+  return NextResponse.json({ error: fallback }, { status: 500 });
 }

@@ -8,10 +8,12 @@
 import { redirect } from "next/navigation";
 import type { TField } from "./templates";
 import type { FormDoc, FormResponse } from "./form-types";
-import { getFormForEditor, getFormTotals, getUsageSummary, listFormItems } from "./forms-store";
 import { getPlan } from "./plans";
 import { getSession } from "./session";
-import { getUserProfile } from "./user-profile";
+import { getUserProfile, hasPasswordSignIn } from "./user-profile";
+import { getFormForEditor, getFormTotals, getUsageSummary, listContacts, listFormItems } from "./forms-store";
+import { listInvitations, listMembers } from "./team-store";
+import { getWorkspaceContext, roleAtLeast } from "./workspace";
 
 export type FormStatus = "draft" | "published";
 
@@ -37,39 +39,7 @@ export type WorkspaceOverview = {
   };
 };
 
-export async function getOverview(): Promise<WorkspaceOverview> {
-  const session = await getSession();
-  if (!session) redirect("/login");
 
-  const [forms, usage, profile] = await Promise.all([
-    listFormItems(session.uid),
-    getUsageSummary(session.uid),
-    getUserProfile(session.uid),
-  ]);
-  const plan = getPlan(profile?.plan ?? "free") ?? getPlan("free")!;
-
-  return {
-    stats: {
-      forms: forms.length,
-      totalResponses: forms.reduce((sum, f) => sum + f.responses, 0),
-      responsesThisWeek: usage.responsesLast7Days,
-    },
-    recentForms: forms.slice(0, 5).map((f) => ({
-      id: f.id,
-      title: f.title,
-      status: f.status,
-      responses: f.responses,
-      updatedAt: f.updatedAt,
-    })),
-    plan: {
-      name: plan.name,
-      formsUsed: forms.length,
-      formsLimit: plan.limits.forms,
-      submissionsUsed: usage.submissionsThisMonth,
-      submissionsLimit: plan.limits.submissions,
-    },
-  };
-}
 
 /* ---------- contacts ---------- */
 
@@ -84,11 +54,6 @@ export type Contact = {
   receivedAt: string;
 };
 
-/** One row per person who submitted a form with contact details, newest first. */
-export async function getContacts(): Promise<Contact[]> {
-  // TODO: query contacts for the signed-in workspace.
-  return [];
-}
 
 /* ---------- automations ---------- */
 
@@ -175,19 +140,9 @@ export type TeamData = {
   members: Member[];
   /** Pending invitations. They count toward the seat limit. */
   invitations: Invitation[];
+    /** The signed-in person's role in this workspace */
+  role: Member["role"];
 };
-
-export async function getTeam(): Promise<TeamData> {
-  // TODO: load the signed-in workspace's members and pending invitations, and
-  // set canUse from the plan. Set canUse to true here to preview the manager.
-  return {
-    canUse: false,
-    canManage: true,
-    seatLimit: 5,
-    members: [{ id: "you", name: "You", email: "", role: "owner", isYou: true }],
-    invitations: [],
-  };
-}
 
 /* ---------- custom domains ---------- */
 
@@ -235,27 +190,6 @@ export type BillingData = {
   scheduledChange?: { planId: string; effectiveOn: string };
 };
 
-export async function getBilling(): Promise<BillingData> {
-  const session = await getSession();
-  if (!session) redirect("/login");
-
-  const [totals, usage, profile] = await Promise.all([
-    getFormTotals(session.uid),
-    getUsageSummary(session.uid),
-    getUserProfile(session.uid),
-  ]);
-  const planId = getPlan(profile?.plan ?? "free") ? (profile?.plan ?? "free") : "free";
-
-  return {
-    planId,
-    billing: null, // TODO: monthly or yearly once payments are connected
-    usage: {
-      forms: totals.forms,
-      submissions: usage.submissionsThisMonth,
-      seats: 1, // TODO: count real team members once the Team page is connected
-    },
-  };
-}
 
 /* ---------- account ---------- */
 
@@ -264,11 +198,24 @@ export type AccountData = {
   email: string;
   /** false for people who only sign in with Google, so there's no password to change */
   hasPassword: boolean;
+    /** The photo to show: their uploaded one, otherwise their Google photo */
+  photoUrl: string | null;
+  hasCustomPhoto: boolean;
 };
 
 export async function getAccount(): Promise<AccountData> {
-  // TODO: load the signed-in person's profile from your session/database.
-  return { name: "Guest", email: "", hasPassword: true };
+  const session = await getSession();
+  if (!session) redirect("/login");
+
+  const [profile, hasPassword] = await Promise.all([getUserProfile(session.uid), hasPasswordSignIn(session.uid)]);
+  const custom = !!profile?.photoVersion;
+  return {
+    name: profile?.name || session.email.split("@")[0] || "",
+    email: profile?.email || session.email,
+    hasPassword,
+    hasCustomPhoto: custom,
+    photoUrl: custom ? `/api/account/photo/${profile!.photoVersion}` : (session.picture ?? null),
+  };
 }
 
 
@@ -293,13 +240,6 @@ export type FormsData = {
   responsesLast7Days: number;
 };
 
-export async function getForms(): Promise<FormsData> {
-  const session = await getSession();
-  if (!session) redirect("/login");
-
-  const [forms, usage] = await Promise.all([listFormItems(session.uid), getUsageSummary(session.uid)]);
-  return { forms, responsesLast7Days: usage.responsesLast7Days };
-}
 
 /* ---------- AI form builder ---------- */
 
@@ -338,19 +278,106 @@ export type FormEditorData = {
   emailProviderConnected: boolean;
 };
 
-/** Return null when the form doesn't exist or doesn't belong to the signed-in workspace (shows a 404). */
+export async function getOverview(): Promise<WorkspaceOverview> {
+  const ctx = await getWorkspaceContext();
+  if (!ctx) redirect("/login");
+  const ws = ctx.workspaceId;
+
+  const [forms, usage, profile] = await Promise.all([listFormItems(ws), getUsageSummary(ws), getUserProfile(ws)]);
+  const plan = getPlan(profile?.plan ?? "free") ?? getPlan("free")!;
+
+  return {
+    stats: {
+      forms: forms.length,
+      totalResponses: forms.reduce((sum, f) => sum + f.responses, 0),
+      responsesThisWeek: usage.responsesLast7Days,
+    },
+    recentForms: forms.slice(0, 5).map((f) => ({
+      id: f.id,
+      title: f.title,
+      status: f.status,
+      responses: f.responses,
+      updatedAt: f.updatedAt,
+    })),
+    plan: {
+      name: plan.name,
+      formsUsed: forms.length,
+      formsLimit: plan.limits.forms,
+      submissionsUsed: usage.submissionsThisMonth,
+      submissionsLimit: plan.limits.submissions,
+    },
+  };
+}
+
+export async function getContacts(): Promise<Contact[]> {
+  const ctx = await getWorkspaceContext();
+  if (!ctx) redirect("/login");
+  return listContacts(ctx.workspaceId);
+}
+
+export async function getForms(): Promise<FormsData> {
+  const ctx = await getWorkspaceContext();
+  if (!ctx) redirect("/login");
+
+  const [forms, usage] = await Promise.all([listFormItems(ctx.workspaceId), getUsageSummary(ctx.workspaceId)]);
+  return { forms, responsesLast7Days: usage.responsesLast7Days };
+}
+
+export async function getBilling(): Promise<BillingData> {
+  const ctx = await getWorkspaceContext();
+  if (!ctx) redirect("/login");
+  const ws = ctx.workspaceId;
+
+  const [totals, usage, profile, members] = await Promise.all([
+    getFormTotals(ws),
+    getUsageSummary(ws),
+    getUserProfile(ws),
+    listMembers(ws, ctx.userId),
+  ]);
+  const planId = getPlan(profile?.plan ?? "free") ? (profile?.plan ?? "free") : "free";
+
+  return {
+    planId,
+    billing: null, // TODO: monthly or yearly once payments are connected
+    usage: { forms: totals.forms, submissions: usage.submissionsThisMonth, seats: members.length },
+  };
+}
+
 export async function getFormEditorData(id: string): Promise<FormEditorData | null> {
-  const session = await getSession();
-  if (!session) redirect("/login");
+  const ctx = await getWorkspaceContext();
+  if (!ctx) redirect("/login");
 
-  const found = await getFormForEditor(session.uid, id);
-  if (!found) return null; // not found, or not this person's form: shows a 404
+  const found = await getFormForEditor(ctx.workspaceId, id);
+  if (!found) return null; // not found, or not this workspace's form: shows a 404
 
-  const profile = await getUserProfile(session.uid);
+  const profile = await getUserProfile(ctx.workspaceId);
   return {
     form: found.form,
     responses: found.responses,
     planId: profile?.plan ?? "free",
     emailProviderConnected: false, // TODO: true once an email provider is connected
+  };
+}
+
+export async function getTeam(): Promise<TeamData> {
+  const ctx = await getWorkspaceContext();
+  if (!ctx) redirect("/login");
+
+  const profile = await getUserProfile(ctx.workspaceId);
+  const plan = getPlan(profile?.plan ?? "free") ?? getPlan("free")!;
+  const canManage = roleAtLeast(ctx.role, "admin");
+
+  const [members, invitations] = await Promise.all([
+    listMembers(ctx.workspaceId, ctx.userId),
+    canManage ? listInvitations(ctx.workspaceId) : Promise.resolve([]),
+  ]);
+
+  return {
+    canUse: plan.limits.seats > 1, // plans with more than one seat include team access
+    canManage,
+    seatLimit: plan.limits.seats,
+    members,
+    invitations,
+    role: ctx.role,
   };
 }

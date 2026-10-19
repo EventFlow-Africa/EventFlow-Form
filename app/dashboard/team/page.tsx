@@ -1,11 +1,8 @@
-/*
-  Place at: app/dashboard/team/page.tsx
-*/
-
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import FeatureLocked from "@/components/workspace/FeatureLocked";
 import JoinWorkspace from "@/components/workspace/JoinWorkspace";
+import LeaveWorkspace from "@/components/workspace/LeaveWorkspace";
 import TeamManager from "@/components/workspace/TeamManager";
 import { getTeam } from "@/lib/workspace-data";
 
@@ -13,7 +10,7 @@ export const metadata: Metadata = {
   title: "Team | EventFlow Forms",
 };
 
-export default async function TeamPage() {
+async function TeamContent() {
   const data = await getTeam();
 
   return (
@@ -30,10 +27,20 @@ export default async function TeamPage() {
         />
       )}
 
+      {data.role !== "owner" && <LeaveWorkspace />}
+
       {/* Anyone can join someone else's workspace, whatever their own plan. */}
       <Suspense fallback={null}>
         <JoinWorkspace />
       </Suspense>
     </div>
+  );
+}
+
+export default function TeamPage() {
+  return (
+    <Suspense fallback={null}>
+      <TeamContent />
+    </Suspense>
   );
 }

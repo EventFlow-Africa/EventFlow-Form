@@ -14,7 +14,7 @@ import { ALL_CAPABILITIES, sanitizeFormInput } from "./form-validate";
 import { connection } from "next/server";
 import { capabilitiesFor, getPlan } from "./plans";
 import { getUserProfile } from "./user-profile";
-import type { FormListItem } from "./workspace-data";
+import type { Contact, FormListItem } from "./workspace-data";
 
 const formsCol = adminDb.collection("forms");
 
@@ -325,4 +325,48 @@ export async function getUsageSummary(uid: string) {
     submissionsThisMonth: Number(month.get("submissions") ?? 0),
     responsesLast7Days: days.reduce((sum, d) => sum + Number(d.get("submissions") ?? 0), 0),
   };
+}
+
+/* ---------- contacts ---------- */
+
+/** One row per response that has an email, across all of this person's forms, newest first. */
+export async function listContacts(uid: string): Promise<Contact[]> {
+  await connection();
+  const forms = await formsCol.where("ownerId", "==", uid).limit(100).get();
+
+  const perForm = await Promise.all(
+    forms.docs.map(async (doc): Promise<Contact[]> => {
+      const form = toFormDoc(doc.id, doc.data());
+      const emailField = form.fields.find((f) => f.type === "email");
+      if (!emailField) return [];
+      const phoneField = form.fields.find((f) => f.type === "tel");
+      const nameField = form.fields.find((f) => f.type === "text" && /name/i.test(f.label));
+
+      const rs = await doc.ref.collection("responses").orderBy("submittedAt", "desc").limit(200).get();
+      const contacts: Contact[] = [];
+      for (const r of rs.docs) {
+        const answers = (r.get("answers") ?? {}) as Answers;
+        const email = typeof answers[emailField.id] === "string" ? (answers[emailField.id] as string).trim() : "";
+        if (!email) continue;
+
+        const name = nameField && typeof answers[nameField.id] === "string" ? (answers[nameField.id] as string).trim() : "";
+        const phone = phoneField && typeof answers[phoneField.id] === "string" ? (answers[phoneField.id] as string).trim() : "";
+        contacts.push({
+          id: `${doc.id}_${r.id}`,
+          name: name || email.split("@")[0],
+          email,
+          phone: phone || undefined,
+          formId: doc.id,
+          formTitle: form.title || "Untitled form",
+          receivedAt: iso(r.get("submittedAt")),
+        });
+      }
+      return contacts;
+    }),
+  );
+
+  return perForm
+    .flat()
+    .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+    .slice(0, 2000);
 }

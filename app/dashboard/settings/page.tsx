@@ -1,10 +1,11 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import AccountSettings from "@/components/workspace/AccountSettings";
 import { getAccount } from "@/lib/workspace-data";
 
 export const metadata: Metadata = { title: "Settings | EventFlow Forms" };
 
-export default async function SettingsPage() {
+async function SettingsContent() {
   const account = await getAccount();
 
   return (
@@ -14,5 +15,13 @@ export default async function SettingsPage() {
       </h1>
       <AccountSettings account={account} />
     </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={null}>
+      <SettingsContent />
+    </Suspense>
   );
 }

@@ -1,7 +1,4 @@
-/*
-  Place at: app/dashboard/contacts/page.tsx
-*/
-
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import ContactsView from "@/components/workspace/ContactsView";
 import { getContacts } from "@/lib/workspace-data";
@@ -10,7 +7,7 @@ export const metadata: Metadata = {
   title: "Contacts | EventFlow Forms",
 };
 
-export default async function ContactsPage() {
+async function ContactsContent() {
   const contacts = await getContacts();
 
   return (
@@ -26,5 +23,13 @@ export default async function ContactsPage() {
         <ContactsView contacts={contacts} />
       </div>
     </>
+  );
+}
+
+export default function ContactsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ContactsContent />
+    </Suspense>
   );
 }

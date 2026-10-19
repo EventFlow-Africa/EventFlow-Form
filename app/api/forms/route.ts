@@ -6,7 +6,7 @@ import { USE_CASES } from "@/lib/onboarding";
 import { getTemplate } from "@/lib/templates";
 
 export async function POST(request: Request) {
-  const auth = await authorize(request);
+  const auth = await authorize(request, "editor");
   if ("error" in auth) return auth.error;
 
   let body: { source?: unknown; templateId?: unknown };
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
       const template = typeof body.templateId === "string" ? getTemplate(body.templateId) : undefined;
       if (!template) return NextResponse.json({ error: "That template doesn't exist." }, { status: 400 });
 
-      const id = await createForm(auth.uid, {
+      const id = await createForm(auth.workspaceId, {
         title: template.title,
         description: template.subtitle,
         purpose: USE_CASES.find((u) => u.category === template.category)?.label ?? "General",
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     }
 
     if (body.source === "blank") {
-      const id = await createForm(auth.uid, {
+      const id = await createForm(auth.workspaceId, {
         fields: [
           { ...newField("text"), label: "Full name", required: true },
           { ...newField("email"), label: "Email address", required: true },

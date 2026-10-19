@@ -3,12 +3,12 @@ import { authorize } from "@/lib/api-auth";
 import { FormLimitError, duplicateOwnedForm } from "@/lib/forms-store";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await authorize(request);
+  const auth = await authorize(request, "editor");
   if ("error" in auth) return auth.error;
 
   const { id } = await params;
   try {
-    const copy = await duplicateOwnedForm(auth.uid, id);
+    const copy = await duplicateOwnedForm(auth.workspaceId, id);
     if (!copy) return NextResponse.json({ error: "That form wasn't found." }, { status: 404 });
     return NextResponse.json(copy);
   } catch (err) {

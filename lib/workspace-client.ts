@@ -78,35 +78,6 @@ export async function startUpgrade(_input: {
 
 /* ---------- team ---------- */
 
-/**
- * Create an invitation for an email address. It should expire after seven days, only
- * be usable by that email, and count toward the seat limit. Enforce the seat limit
- * and the owner/admin check on the server too, not just in the UI.
- */
-export async function createInvitation(_input: { email: string; role: TeamRole }): Promise<Invitation> {
-  throw new Error(NOT_CONNECTED);
-}
-
-export async function revokeInvitation(_invitationId: string): Promise<void> {
-  throw new Error(NOT_CONNECTED);
-}
-
-export async function updateMemberRole(_memberId: string, _role: TeamRole): Promise<void> {
-  throw new Error(NOT_CONNECTED);
-}
-
-export async function removeMember(_memberId: string): Promise<void> {
-  throw new Error(NOT_CONNECTED);
-}
-
-/**
- * Join a workspace with an invitation token. Should check the token is unexpired and
- * that it matches the signed-in person's email. Return a readable error otherwise.
- */
-export async function acceptInvitation(_token: string): Promise<{ workspaceName: string }> {
-  throw new Error(NOT_CONNECTED);
-}
-
 /* ---------- custom domains ---------- */
 
 /**
@@ -188,4 +159,28 @@ export async function updateFormSlug(formId: string, slug: string): Promise<{ sl
 
 export async function deleteAllResponses(formId: string): Promise<void> {
   await request(`/api/forms/${encodeURIComponent(formId)}/responses`, "DELETE");
+}
+
+export async function createInvitation(input: { email: string; role: TeamRole }): Promise<Invitation> {
+  return request("/api/team/invitations", "POST", input);
+}
+
+export async function revokeInvitation(invitationId: string): Promise<void> {
+  await request(`/api/team/invitations/${encodeURIComponent(invitationId)}`, "DELETE");
+}
+
+export async function updateMemberRole(memberId: string, role: TeamRole): Promise<void> {
+  await request(`/api/team/members/${encodeURIComponent(memberId)}`, "PUT", { role });
+}
+
+export async function removeMember(memberId: string): Promise<void> {
+  await request(`/api/team/members/${encodeURIComponent(memberId)}`, "DELETE");
+}
+
+export async function acceptInvitation(token: string): Promise<{ workspaceName: string }> {
+  return request("/api/team/accept", "POST", { token });
+}
+
+export async function leaveWorkspace(): Promise<void> {
+  await request("/api/team/leave", "POST");
 }

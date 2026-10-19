@@ -3,10 +3,10 @@ import { authorize } from "@/lib/api-auth";
 import { HttpError, deleteOwnedResponses } from "@/lib/forms-store";
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await authorize(request);
+  const auth = await authorize(request, "editor");
   if ("error" in auth) return auth.error;
   try {
-    await deleteOwnedResponses(auth.uid, (await params).id);
+    await deleteOwnedResponses(auth.workspaceId, (await params).id);
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (err instanceof HttpError) return NextResponse.json({ error: err.message }, { status: err.status });

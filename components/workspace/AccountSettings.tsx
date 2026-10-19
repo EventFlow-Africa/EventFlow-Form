@@ -1,9 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Save } from "lucide-react";
-import { changePassword, updateProfile } from "@/lib/auth-client";
+import { Camera, Save, Trash2 } from "lucide-react";
+import {
+  changePassword,
+  removeProfilePhoto,
+  updateProfile,
+  uploadProfilePhoto,
+} from "@/lib/auth-client";
+import { squareJpegDataUrl } from "@/lib/image-resize";
 import type { AccountData } from "@/lib/workspace-data";
 
 const inputCls =
@@ -45,6 +51,114 @@ function Status({ message }: { message: Message }) {
           {message.text}
         </p>
       )}
+    </div>
+  );
+}
+
+const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("") || "?";
+
+/* ---------- photo ---------- */
+
+function PhotoField({ account }: { account: AccountData }) {
+  const router = useRouter();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [url, setUrl] = useState(account.photoUrl);
+  const [custom, setCustom] = useState(account.hasCustomPhoto);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<Message>(null);
+
+  const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // so choosing the same file again still works
+    if (!file) return;
+
+    setMessage(null);
+    setBusy(true);
+    try {
+      const dataUrl = await squareJpegDataUrl(file);
+      const saved = await uploadProfilePhoto(dataUrl);
+      setUrl(saved.url);
+      setCustom(true);
+      setMessage({ kind: "ok", text: "Photo updated." });
+      router.refresh(); // updates the sidebar
+    } catch (err) {
+      setMessage({ kind: "error", text: err instanceof Error ? err.message : "Couldn't update your photo." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onRemove = async () => {
+    setMessage(null);
+    setBusy(true);
+    try {
+      const fallback = await removeProfilePhoto();
+      setUrl(fallback.url);
+      setCustom(false);
+      setMessage({ kind: "ok", text: "Photo removed." });
+      router.refresh();
+    } catch (err) {
+      setMessage({ kind: "error", text: err instanceof Error ? err.message : "Couldn't remove your photo." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-5">
+        {url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={url} alt="Your profile photo" referrerPolicy="no-referrer" className="size-20 rounded-full object-cover ring-1 ring-[#e3e8f0]" />
+        ) : (
+          <span
+            aria-hidden
+            className="grid size-20 place-items-center rounded-full bg-[#14246b] text-2xl font-semibold text-white"
+          >
+            {initialsOf(account.name)}
+          </span>
+        )}
+
+        <div>
+          <div className="flex flex-wrap gap-3">
+            <input
+              ref={inputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={onPick}
+              className="sr-only"
+              tabIndex={-1}
+              aria-label="Choose a profile photo"
+            />
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              disabled={busy}
+              className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#e3e8f0] bg-white px-4 text-sm font-medium text-[#0b1437] shadow-sm transition hover:border-[#14246b] disabled:opacity-60"
+            >
+              <Camera className="size-4" aria-hidden /> {busy ? "Working…" : url ? "Change photo" : "Upload photo"}
+            </button>
+            {custom && (
+              <button
+                type="button"
+                onClick={onRemove}
+                disabled={busy}
+                className="inline-flex h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium text-[#5b6478] transition hover:text-red-600 disabled:opacity-60"
+              >
+                <Trash2 className="size-4" aria-hidden /> Remove
+              </button>
+            )}
+          </div>
+          <p className="mt-2 text-sm text-[#5b6478]">JPG, PNG or WebP. It&apos;s cropped to a square.</p>
+        </div>
+      </div>
+      <Status message={message} />
     </div>
   );
 }
@@ -97,7 +211,11 @@ function ProfileForm({ account }: { account: AccountData }) {
         Your profile
       </h2>
 
-      <form noValidate onSubmit={onSubmit} className="mt-10">
+      <div className="mt-8">
+        <PhotoField account={account} />
+      </div>
+
+      <form noValidate onSubmit={onSubmit} className="mt-8">
         <Field id="display-name" label="Display name" error={error}>
           <input
             id="display-name"

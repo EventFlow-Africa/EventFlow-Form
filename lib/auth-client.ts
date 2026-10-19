@@ -1,11 +1,14 @@
 import { FirebaseError } from "firebase/app";
 import {
+  EmailAuthProvider,
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
+  updatePassword,
   updateProfile as setFirebaseDisplayName,
   type User,
 } from "firebase/auth";
@@ -115,12 +118,65 @@ export async function requestPasswordReset(email: string): Promise<void> {
 
 /* ---------- not connected yet (Settings page, later) ---------- */
 
-const NOT_CONNECTED = "This isn't connected yet.";
 
-export async function updateProfile(_input: { name: string }): Promise<void> {
-  throw new Error(NOT_CONNECTED);
+/* ---------- account settings ---------- */
+
+export async function updateProfile(input: { name: string }): Promise<void> {
+  const res = await fetch("/api/account", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: input.name }),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(data?.error ?? "Couldn't save your profile. Please try again.");
+  }
 }
 
-export async function changePassword(_input: { currentPassword: string; newPassword: string }): Promise<void> {
-  throw new Error(NOT_CONNECTED);
+/**
+ * Firebase checks the current password itself. Changing a password signs out every other device,
+ * so we start a fresh session here to keep this one signed in.
+ */
+export async function changePassword(input: { currentPassword: string; newPassword: string }): Promise<void> {
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user || !user.email) {
+    throw new Error("Please sign out and sign in again, then try changing your password.");
+  }
+
+  try {
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, input.currentPassword));
+  } catch (err) {
+    if (err instanceof FirebaseError && (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password")) {
+      throw new Error("Your current password isn't right.");
+    }
+    throw friendly(err);
+  }
+
+  try {
+    await updatePassword(user, input.newPassword);
+    await startSession(user);
+  } catch (err) {
+    throw friendly(err);
+  }
+}
+
+/** Takes the small square JPEG made by squareJpegDataUrl(). Returns where the photo is shown from. */
+export async function uploadProfilePhoto(dataUrl: string): Promise<{ url: string }> {
+  const res = await fetch("/api/account/photo", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ photo: dataUrl }),
+  });
+  const data = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+  if (!res.ok || !data?.url) throw new Error(data?.error ?? "Couldn't save your photo. Please try again.");
+  return { url: data.url };
+}
+
+/** Returns the photo to fall back to (their Google photo), or null. */
+export async function removeProfilePhoto(): Promise<{ url: string | null }> {
+  const res = await fetch("/api/account/photo", { method: "DELETE" });
+  const data = (await res.json().catch(() => null)) as { url?: string | null; error?: string } | null;
+  if (!res.ok) throw new Error(data?.error ?? "Couldn't remove your photo. Please try again.");
+  return { url: data?.url ?? null };
 }
