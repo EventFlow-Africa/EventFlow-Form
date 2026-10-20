@@ -1,23 +1,31 @@
 "use client";
 
 /*
-  Renders a form for people to fill in. Used by the Preview tab now and by your
-  public form page later (pass `onSubmit` and leave `preview` off).
+  Renders a form for people to fill in. Used by the Preview tab and by the public form page.
 */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import {
+  ADDRESS_PARTS,
   FONTS,
+  HINTS,
+  NAME_PARTS,
   THEMES,
-  isWebUrl,
+  filterInput,
+  filterNamePart,
+  filterPostal,
+  hasBlocked,
+  isMediaUrl,
   optionsFor,
+  partKey,
   redirectTarget,
   validateAnswers,
   type Answers,
   type FormDoc,
   type FormField,
 } from "@/lib/form-types";
+import { ICONS } from "./field-icons";
 
 type Props = {
   form: FormDoc;
@@ -26,34 +34,300 @@ type Props = {
   /** false on plans without custom branding: the form keeps EventFlow's look */
   branding?: boolean;
   /** Live mode: save the response. Return a redirectUrl to override where people go next. */
-    onSubmit?: (answers: Answers, extra?: { website?: string }) => Promise<{ redirectUrl?: string } | void>;
+  onSubmit?: (answers: Answers, extra?: { website?: string }) => Promise<{ redirectUrl?: string } | void>;
 };
 
 const inputCls =
-  "h-12 w-full rounded-xl border border-[#e3e8f0] bg-white px-4 text-base text-[#0b1437] outline-none transition placeholder:text-[#9aa3b5] focus:border-[color:var(--accent)] focus:ring-2 focus:ring-black/10";
+  "h-12 w-full rounded-xl border border-[#e3e8f0] bg-white px-4 text-base text-[#0b1437] outline-none transition placeholder:text-[#9aa3b5] focus:border-[color:var(--accent)] focus:ring-2 focus:ring-black/10 disabled:cursor-not-allowed disabled:bg-[#f3f5fa] disabled:text-[#8a93a6]";
+
+const NAME_AUTOCOMPLETE = { first: "given-name", middle: "additional-name", last: "family-name" } as const;
+
+/* ---------- countries, states and LGAs, loaded when needed ---------- */
+
+const geoCache = new Map<string, Promise<string[]>>();
+
+function fetchGeo(qs: string): Promise<string[]> {
+  let p = geoCache.get(qs);
+  if (!p) {
+    p = fetch(`/api/geo?${qs}`).then(async (r) => {
+      if (!r.ok) throw new Error("geo");
+      const d = (await r.json()) as { items?: unknown };
+      return Array.isArray(d.items) ? d.items.filter((x): x is string => typeof x === "string") : [];
+    });
+    p.catch(() => geoCache.delete(qs));
+    geoCache.set(qs, p);
+  }
+  return p;
+}
+
+function useGeoList(params: Record<string, string> | null) {
+  const key = params ? new URLSearchParams(params).toString() : "";
+  const [result, setResult] = useState<{ key: string; items: string[] }>({ key: "", items: [] });
+
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    fetchGeo(key)
+      .then((items) => live && setResult({ key, items }))
+      .catch(() => live && setResult({ key, items: [] })); // if it can't load, the box becomes a normal text box
+    return () => {
+      live = false;
+    };
+  }, [key]);
+
+  const ready = !!key && result.key === key;
+  return { items: ready ? result.items : [], loading: !!key && !ready };
+}
+
+/* ---------- Name and Address ---------- */
+
+type CompositeProps = {
+  f: FormField;
+  answers: Answers;
+  errors: Record<string, string>;
+  hints: Record<string, string>;
+  setPart: (f: FormField, part: string, raw: string) => void;
+};
+
+function Caption({ id, label, required }: { id: string; label: string; required: boolean }) {
+  return (
+    <label htmlFor={id} className="mt-1.5 block text-xs text-[#5b6478]">
+      {label}
+      {required && <span className="ml-0.5 text-red-600">*</span>}
+    </label>
+  );
+}
+
+function PartMessage({ error, hint, id }: { error?: string; hint?: string; id: string }) {
+  if (error)
+    return (
+      <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-600">
+        {error}
+      </p>
+    );
+  if (hint)
+    return (
+      <p role="status" className="mt-1 text-xs text-amber-700">
+        {hint}
+      </p>
+    );
+  return null;
+}
+
+function NameField({ f, answers, errors, hints, setPart }: CompositeProps) {
+  const parts = NAME_PARTS.filter((p) => f.parts.includes(p.id));
+  return (
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-4">
+      {parts.map((p) => {
+        const key = partKey(f.id, p.id);
+        const id = `q-${key}`;
+        const value = typeof answers[key] === "string" ? (answers[key] as string) : "";
+        return (
+          <div key={p.id}>
+            <input
+              id={id}
+              value={value}
+              autoComplete={NAME_AUTOCOMPLETE[p.id]}
+              maxLength={60}
+              onChange={(e) => setPart(f, p.id, e.target.value)}
+              aria-invalid={!!errors[key]}
+              aria-describedby={errors[key] ? `${id}-error` : undefined}
+              className={inputCls}
+            />
+            <Caption id={id} label={p.label} required={f.required && p.id !== "middle"} />
+            <PartMessage id={id} error={errors[key]} hint={hints[key]} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function AddressField({ f, answers, errors, hints, setPart }: CompositeProps) {
+  const has = (p: string) => f.parts.includes(p);
+  const get = (p: string) => (typeof answers[partKey(f.id, p)] === "string" ? (answers[partKey(f.id, p)] as string) : "");
+
+  // Without a Country part, the form is for Nigeria.
+  const country = has("country") ? get("country") : "Nigeria";
+  const isNigeria = country.toLowerCase() === "nigeria";
+  const state = get("state");
+
+  const countries = useGeoList(has("country") ? { type: "countries" } : null);
+  const states = useGeoList(has("state") && country ? { type: "states", country } : null);
+  const lgas = useGeoList(has("lga") && isNigeria && state ? { type: "lgas", country, state } : null);
+
+  const required = (p: string) => f.required && p !== "middle";
+
+  const select = (p: string, items: string[], opts: { loading?: boolean; locked?: string; auto?: string }) => {
+    const key = partKey(f.id, p);
+    const id = `q-${key}`;
+    return (
+      <select
+        id={id}
+        value={get(p)}
+        disabled={!!opts.locked || !!opts.loading}
+        autoComplete={opts.auto}
+        onChange={(e) => setPart(f, p, e.target.value)}
+        aria-invalid={!!errors[key]}
+        aria-describedby={errors[key] ? `${id}-error` : undefined}
+        className={inputCls}
+      >
+        <option value="">{opts.locked ?? (opts.loading ? "Loading…" : "Select")}</option>
+        {items.map((i) => (
+          <option key={i} value={i}>
+            {i}
+          </option>
+        ))}
+      </select>
+    );
+  };
+
+  const text = (p: string, max: number, auto?: string) => {
+    const key = partKey(f.id, p);
+    const id = `q-${key}`;
+    return (
+      <input
+        id={id}
+        value={get(p)}
+        maxLength={max}
+        autoComplete={auto}
+        inputMode={p === "postal" && isNigeria ? "numeric" : undefined}
+        onChange={(e) => setPart(f, p, e.target.value)}
+        aria-invalid={!!errors[key]}
+        aria-describedby={errors[key] ? `${id}-error` : undefined}
+        className={inputCls}
+      />
+    );
+  };
+
+  const cells: { part: string; wide?: boolean; control: React.ReactNode }[] = [];
+  const label = (p: string) => ADDRESS_PARTS.find((x) => x.id === p)!.label;
+
+  if (has("street")) cells.push({ part: "street", wide: true, control: text("street", 150, "street-address") });
+  if (has("country")) cells.push({ part: "country", control: select("country", countries.items, { loading: countries.loading, auto: "country-name" }) });
+  if (has("state")) {
+    const control = !country
+      ? select("state", [], { locked: "Select a country first" })
+      : states.loading
+        ? select("state", [], { loading: true })
+        : states.items.length
+          ? select("state", states.items, { auto: "address-level1" })
+          : text("state", 100, "address-level1");
+    cells.push({ part: "state", control });
+  }
+  if (has("lga") && isNigeria) {
+    const control = !state
+      ? select("lga", [], { locked: "Select a state first" })
+      : lgas.loading
+        ? select("lga", [], { loading: true })
+        : lgas.items.length
+          ? select("lga", lgas.items, {})
+          : text("lga", 100);
+    cells.push({ part: "lga", control });
+  }
+  if (has("city")) cells.push({ part: "city", control: text("city", 80, "address-level2") });
+  if (has("postal")) cells.push({ part: "postal", control: text("postal", 10, "postal-code") });
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      {cells.map((c) => {
+        const key = partKey(f.id, c.part);
+        const id = `q-${key}`;
+        return (
+          <div key={c.part} className={c.wide ? "sm:col-span-2" : ""}>
+            {c.control}
+            <Caption id={id} label={label(c.part)} required={required(c.part)} />
+            <PartMessage id={id} error={errors[key]} hint={hints[key]} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------- the form ---------- */
 
 export default function FormRenderer({ form, preview = false, branding = true, onSubmit }: Props) {
   const theme = THEMES[branding ? form.theme : "navy"];
   const font = FONTS[branding ? form.font : "clean"];
   const showBrand = !branding || form.showLogo;
-  const logo = branding && isWebUrl(form.logoUrl) ? form.logoUrl : "";
-  const header = branding && isWebUrl(form.headerImageUrl) ? form.headerImageUrl : "";
-  const background = branding && isWebUrl(form.backgroundImageUrl) ? form.backgroundImageUrl : "";
+  const logo = branding && isMediaUrl(form.logoUrl) ? form.logoUrl : "";
+  const header = branding && isMediaUrl(form.headerImageUrl) ? form.headerImageUrl : "";
+  const background = branding && isMediaUrl(form.backgroundImageUrl) ? form.backgroundImageUrl : "";
 
   const [answers, setAnswers] = useState<Answers>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [hints, setHints] = useState<Record<string, string>>({});
   const [done, setDone] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const clearError = (...keys: string[]) =>
+    setErrors((e) => {
+      if (!keys.some((k) => e[k])) return e;
+      const next = { ...e };
+      for (const k of keys) delete next[k];
+      return next;
+    });
+
+  /** A short, temporary message when a character isn't allowed in a box. */
+  const flash = (key: string, text: string) => {
+    setHints((h) => ({ ...h, [key]: text }));
+    window.setTimeout(
+      () =>
+        setHints((h) => {
+          const { [key]: _gone, ...rest } = h;
+          return rest;
+        }),
+      2500,
+    );
+  };
+
   const set = (id: string, value: string | string[]) => {
     setAnswers((a) => ({ ...a, [id]: value }));
-    setErrors((e) => {
-      if (!e[id]) return e;
-      const { [id]: _removed, ...rest } = e;
-      return rest;
+    clearError(id);
+  };
+
+  /** Plain boxes (phone, number, email and so on): only allowed characters get in. */
+  const setSimple = (f: FormField, raw: string) => {
+    if ((f.type === "tel" && hasBlocked("tel", raw)) || (f.type === "number" && hasBlocked("number", raw))) {
+      flash(f.id, HINTS[f.type] ?? "");
+    }
+    set(f.id, filterInput(f.type, raw));
+  };
+
+  /** Parts of a Name or Address. Changing the country or state clears the lists that depend on it. */
+  const setPart = (f: FormField, part: string, raw: string) => {
+    const key = partKey(f.id, part);
+    let next = raw.slice(0, 150);
+
+    if (f.type === "name" || part === "city") {
+      if (hasBlocked("name", raw)) flash(key, "Letters only.");
+      next = filterNamePart(raw, part === "city" ? 80 : 60);
+    } else if (part === "postal") {
+      const country = f.parts.includes("country")
+        ? typeof answers[partKey(f.id, "country")] === "string"
+          ? (answers[partKey(f.id, "country")] as string)
+          : ""
+        : "Nigeria";
+      const ng = country.toLowerCase() === "nigeria";
+      if (hasBlocked(ng ? "postalNg" : "postal", raw)) {
+        flash(key, ng ? "Numbers only." : "Letters, numbers, spaces and hyphens only.");
+      }
+      next = filterPostal(raw, country);
+    }
+
+    setAnswers((a) => {
+      const out = { ...a, [key]: next };
+      if (part === "country") {
+        delete out[partKey(f.id, "state")];
+        delete out[partKey(f.id, "lga")];
+      }
+      if (part === "state") delete out[partKey(f.id, "lga")];
+      return out;
     });
+    clearError(key, partKey(f.id, "state"), partKey(f.id, "lga"));
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -75,7 +349,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
       return;
     }
 
-        // Hidden trap field: real people never see or fill it in.
+    // Hidden trap field: real people never see or fill it in.
     const website =
       ((e.currentTarget as unknown as HTMLFormElement).elements.namedItem("website") as HTMLInputElement | null)?.value ?? "";
 
@@ -98,12 +372,13 @@ export default function FormRenderer({ form, preview = false, branding = true, o
   const reset = () => {
     setAnswers({});
     setErrors({});
+    setHints({});
     setDone(false);
     setNote("");
     setError("");
   };
 
-  const control = (f: FormField) => {
+  const simpleControl = (f: FormField) => {
     const id = `q-${f.id}`;
     const v = answers[f.id];
     const text = typeof v === "string" ? v : "";
@@ -116,9 +391,10 @@ export default function FormRenderer({ form, preview = false, branding = true, o
           <textarea
             id={id}
             rows={4}
+            maxLength={5000}
             value={text}
             placeholder={f.placeholder}
-            onChange={(e) => set(f.id, e.target.value)}
+            onChange={(e) => set(f.id, filterInput("textarea", e.target.value))}
             className={`${inputCls} h-auto py-3`}
             {...aria}
           />
@@ -173,17 +449,26 @@ export default function FormRenderer({ form, preview = false, branding = true, o
         );
       }
       default: {
-        const htmlType =
-          f.type === "text" ? "text" : f.type === "number" ? "text" : f.type; // number checked in validation
+        const attrs: React.InputHTMLAttributes<HTMLInputElement> =
+          f.type === "tel"
+            ? { type: "tel", inputMode: "tel", autoComplete: "tel", maxLength: 20 }
+            : f.type === "number"
+              ? { type: "text", inputMode: "decimal", maxLength: 20 }
+              : f.type === "email"
+                ? { type: "email", autoComplete: "email", autoCapitalize: "none", spellCheck: false, maxLength: 254 }
+                : f.type === "url"
+                  ? { type: "url", autoCapitalize: "none", spellCheck: false, maxLength: 2000 }
+                  : f.type === "date"
+                    ? { type: "date" }
+                    : { type: "text", maxLength: 200 };
         return (
           <input
             id={id}
-            type={htmlType}
-            inputMode={f.type === "number" ? "decimal" : undefined}
             value={text}
             placeholder={f.placeholder}
-            onChange={(e) => set(f.id, e.target.value)}
+            onChange={(e) => setSimple(f, e.target.value)}
             className={inputCls}
+            {...attrs}
             {...aria}
           />
         );
@@ -209,7 +494,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
       <div className="overflow-hidden rounded-2xl bg-white shadow-xl shadow-black/5 ring-1 ring-black/5">
         {header && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={header} alt="" referrerPolicy="no-referrer" className="h-40 w-full object-cover" />
+          <img src={header} alt="" className="h-40 w-full object-cover" />
         )}
 
         <div className="p-6 sm:p-10">
@@ -217,7 +502,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
             <div className="mb-8">
               {logo ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={logo} alt="" referrerPolicy="no-referrer" className="h-10 w-auto" />
+                <img src={logo} alt="" className="h-10 w-auto" />
               ) : (
                 <div className="flex items-center gap-2.5">
                   <span className="grid size-9 place-items-center rounded-lg bg-gradient-to-br from-[#2a55d4] to-[#14246b]">
@@ -259,34 +544,62 @@ export default function FormRenderer({ form, preview = false, branding = true, o
               {form.description && <p className="mt-3 text-base text-[#5b6478]">{form.description}</p>}
 
               <div className="mt-8 space-y-6">
-                {form.fields.map((f) =>
-                  f.type === "heading" ? (
-                    <div key={f.id} className="pt-2">
-                      <h2 className="text-xl font-semibold text-[#0b1437]" style={{ fontFamily: font.heading }}>
-                        {f.label}
-                      </h2>
-                      {f.description && <p className="mt-1 text-sm text-[#5b6478]">{f.description}</p>}
-                    </div>
-                  ) : (
+                {form.fields.map((f) => {
+                  if (f.type === "heading") {
+                    return (
+                      <div key={f.id} className="pt-2">
+                        <h2 className="text-xl font-semibold text-[#0b1437]" style={{ fontFamily: font.heading }}>
+                          {f.label}
+                        </h2>
+                        {f.description && <p className="mt-1 text-sm text-[#5b6478]">{f.description}</p>}
+                      </div>
+                    );
+                  }
+
+                  const Icon = ICONS[f.type];
+                  const title = (
+                    <span className="inline-flex items-center gap-2">
+                      {form.showIcons && <Icon className="size-4 shrink-0" style={{ color: theme.accent }} aria-hidden />}
+                      {f.label}
+                      {f.required && <span className="text-red-600">*</span>}
+                    </span>
+                  );
+                  const composite = f.type === "name" || f.type === "address";
+
+                  return (
                     <div key={f.id}>
-                      <label
-                        id={`q-${f.id}-label`}
-                        htmlFor={`q-${f.id}`}
-                        className="mb-2 block text-base font-medium text-[#0b1437]"
-                      >
-                        {f.label}
-                        {f.required && <span className="ml-0.5 text-red-600">*</span>}
-                      </label>
-                      {f.description && <p className="-mt-1 mb-2 text-sm text-[#5b6478]">{f.description}</p>}
-                      {control(f)}
-                      {errors[f.id] && (
-                        <p id={`q-${f.id}-error`} role="alert" className="mt-1.5 text-sm text-red-600">
-                          {errors[f.id]}
+                      {composite ? (
+                        <p id={`q-${f.id}-label`} className="mb-2 text-base font-medium text-[#0b1437]">
+                          {title}
                         </p>
+                      ) : (
+                        <label id={`q-${f.id}-label`} htmlFor={`q-${f.id}`} className="mb-2 block text-base font-medium text-[#0b1437]">
+                          {title}
+                        </label>
+                      )}
+                      {f.description && <p className="-mt-1 mb-2 text-sm text-[#5b6478]">{f.description}</p>}
+
+                      {f.type === "name" ? (
+                        <NameField f={f} answers={answers} errors={errors} hints={hints} setPart={setPart} />
+                      ) : f.type === "address" ? (
+                        <AddressField f={f} answers={answers} errors={errors} hints={hints} setPart={setPart} />
+                      ) : (
+                        <>
+                          {simpleControl(f)}
+                          {errors[f.id] ? (
+                            <p id={`q-${f.id}-error`} role="alert" className="mt-1.5 text-sm text-red-600">
+                              {errors[f.id]}
+                            </p>
+                          ) : hints[f.id] ? (
+                            <p role="status" className="mt-1.5 text-xs text-amber-700">
+                              {hints[f.id]}
+                            </p>
+                          ) : null}
+                        </>
                       )}
                     </div>
-                  ),
-                )}
+                  );
+                })}
               </div>
 
               {!preview && (

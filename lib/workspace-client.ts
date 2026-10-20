@@ -7,7 +7,7 @@
 */
 
 import type { BuilderMessage, Domain, FormDraft, FormListItem, Invitation, Sequence, TeamRole } from "./workspace-data";
-import type { FormDoc } from "./form-types";
+import type { FormDoc, MediaKind } from "./form-types";
 const NOT_CONNECTED = "The workspace isn't connected yet. Add your backend in lib/workspace-client.ts.";
 
 async function request<T>(url: string, method: string, body?: unknown): Promise<T> {
@@ -197,4 +197,18 @@ export async function importFormFromSource(input: {
   const data = (await res.json().catch(() => null)) as { draft?: FormDraft; notes?: string[]; error?: string } | null;
   if (!res.ok || !data?.draft) throw new Error(data?.error ?? "Couldn't import that form. Please try again.");
   return { draft: data.draft, notes: data.notes ?? [] };
+}
+
+/** Upload a design image (already shrunk by prepareMedia). Returns where it's shown from. */
+export async function uploadFormMedia(formId: string, kind: MediaKind, file: Blob): Promise<{ url: string }> {
+  const body = new FormData();
+  body.append("file", file, kind);
+  const res = await fetch(`/api/forms/${encodeURIComponent(formId)}/media/${kind}`, { method: "PUT", body });
+  const data = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+  if (!res.ok || !data?.url) throw new Error(data?.error ?? "Couldn't upload the image. Please try again.");
+  return { url: data.url };
+}
+
+export async function removeFormMedia(formId: string, kind: MediaKind): Promise<void> {
+  await request(`/api/forms/${encodeURIComponent(formId)}/media/${kind}`, "DELETE");
 }

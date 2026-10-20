@@ -1,29 +1,38 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Copy, Plus, Trash2, X } from "lucide-react";
+import { ICONS } from "@/components/forms/field-icons";
 import {
-  AlignLeft, ArrowDown, ArrowUp, AtSign, Calendar, CheckSquare, CircleDot, Copy, Hash, Heading,
-  Link2, List, Phone, Plus, ToggleLeft, Trash2, Type, X, type LucideIcon,
-} from "lucide-react";
-import {
-  FIELD_GROUPS, FONTS, PURPOSES, THEMES, TYPE_LABEL, hasOptions, isWebUrl, kindGroup, newField,
-  optionsFor, takesPlaceholder,
+  ADDRESS_PARTS, FIELD_GROUPS, FONTS, NAME_PARTS, PURPOSES, THEMES, TYPE_LABEL, hasOptions, isComposite,
+  kindGroup, newField, optionsFor, takesPlaceholder,
   type FieldType, type FontId, type FormDoc, type FormField, type ThemeId,
 } from "@/lib/form-types";
 import type { Capabilities } from "@/lib/plans";
 import AfterSubmitFields from "./AfterSubmitFields";
+import MediaUpload from "./MediaUpload";
 import { SelectBox, Switch, TextArea, TextInput, UpgradeNote } from "./controls";
-
-const ICONS: Record<FieldType, LucideIcon> = {
-  text: Type, textarea: AlignLeft, email: AtSign, tel: Phone, number: Hash, url: Link2,
-  single: CircleDot, multiple: CheckSquare, dropdown: List, yesno: ToggleLeft, date: Calendar, heading: Heading,
-};
 
 type Update = (fn: (f: FormDoc) => FormDoc) => void;
 
 /* ---------- what a question looks like on the canvas ---------- */
 
 function FieldPreview({ f }: { f: FormField }) {
+    if (f.type === "name" || f.type === "address") {
+    const meta: { id: string; label: string }[] = f.type === "name" ? NAME_PARTS : ADDRESS_PARTS;
+    const chosen = meta.filter((p) => f.parts.includes(p.id));
+    return (
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {chosen.length === 0 && <p className="text-sm text-red-600">Choose at least one part in the settings panel.</p>}
+        {chosen.map((p) => (
+          <div key={p.id} className={p.id === "street" ? "sm:col-span-2" : ""}>
+            <div className="h-10 rounded-lg border border-dashed border-[#e3e8f0] bg-[#f7f9fd]" />
+            <p className="mt-1 text-xs text-[#5b6478]">{p.label}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
   if (f.type === "heading") {
     return f.description ? <p className="mt-1 text-sm text-[#5b6478]">{f.description}</p> : null;
   }
@@ -49,6 +58,43 @@ function FieldPreview({ f }: { f: FormField }) {
 }
 
 /* ---------- right panel: Field ---------- */
+function PartsPicker({ field, onChange }: { field: FormField; onChange: (patch: Partial<FormField>) => void }) {
+  const all: { id: string; label: string }[] = field.type === "name" ? NAME_PARTS : ADDRESS_PARTS;
+  const toggle = (id: string) => {
+    const on = field.parts.includes(id);
+    onChange({ parts: all.map((p) => p.id).filter((p) => (p === id ? !on : field.parts.includes(p))) });
+  };
+
+  return (
+    <fieldset>
+      <legend className="mb-2 text-sm font-medium text-[#0b1437]">
+        {field.type === "name" ? "Name parts to collect" : "Address parts to collect"}
+      </legend>
+      <div className="space-y-2">
+        {all.map((p) => (
+          <label
+            key={p.id}
+            className="flex items-center gap-3 rounded-xl border border-[#e3e8f0] bg-white px-4 py-2.5 text-[15px] text-[#0b1437]"
+          >
+            <input
+              type="checkbox"
+              checked={field.parts.includes(p.id)}
+              onChange={() => toggle(p.id)}
+              className="size-4 accent-[#14246b]"
+            />
+            {p.label}
+          </label>
+        ))}
+      </div>
+      {field.parts.length === 0 && <p className="mt-2 text-xs text-red-600">Choose at least one part.</p>}
+      {field.type === "address" && (
+        <p className="mt-2 text-xs text-[#5b6478]">
+          Countries, states and LGAs load automatically. LGA is for Nigeria. Without a Country part, the form assumes Nigeria.
+        </p>
+      )}
+    </fieldset>
+  );
+}
 
 function FieldPanel({
   field,
@@ -92,7 +138,7 @@ function FieldPanel({
         value={field.description}
         onChange={(e) => onChange({ description: e.target.value })}
       />
-
+            {isComposite(field.type) && <PartsPicker field={field} onChange={onChange} />}
       {takesPlaceholder(field.type) && (
         <TextInput
           label="Placeholder"
@@ -144,19 +190,20 @@ function FieldPanel({
           ))}
         </SelectBox>
       )}
-
       {field.type !== "heading" && (
-        <Switch label="Required" checked={field.required} onChange={(v) => onChange({ required: v })} />
+        <Switch
+          label="Required"
+          checked={field.required}
+          onChange={(v) => onChange({ required: v })}
+          hint={isComposite(field.type) ? "When required, every selected part must be filled in, except the middle name." : undefined}
+        />
       )}
     </div>
   );
 }
 
-/* ---------- right panel: Form ---------- */
-
 function FormPanel({ form, update, caps }: { form: FormDoc; update: Update; caps: Capabilities }) {
   const set = (patch: Partial<FormDoc>) => update((f) => ({ ...f, ...patch }));
-  const urlError = (v: string) => (v && !isWebUrl(v) ? "Enter a link starting with https://" : undefined);
 
   return (
     <div className="space-y-5">
@@ -175,40 +222,43 @@ function FormPanel({ form, update, caps }: { form: FormDoc; update: Update; caps
         onChange={(v) => set({ showLogo: v })}
         hint={!caps.branding ? "Free forms always show the EventFlow logo." : undefined}
       />
+      <Switch
+        label="Show icons beside questions"
+        checked={form.showIcons}
+        onChange={(v) => set({ showIcons: v })}
+        hint="A small icon next to each question, like a phone for phone numbers."
+      />
 
       <div className="space-y-5 border-t border-[#e3e8f0] pt-5">
         <h3 className="text-lg font-semibold tracking-tight text-[#0b1437]">Design &amp; layout</h3>
         {!caps.branding && <UpgradeNote plan="Builder" />}
 
-        <TextInput
-          label="Logo image link"
-          type="url"
-          placeholder="https://…"
-          disabled={!caps.branding}
-          value={form.logoUrl}
-          error={urlError(form.logoUrl)}
+        <MediaUpload
+          formId={form.id}
+          kind="logo"
+          label="Logo image"
           hint="Shown at the top of your form instead of the EventFlow logo."
-          onChange={(e) => set({ logoUrl: e.target.value })}
-        />
-        <TextInput
-          label="Header image link"
-          type="url"
-          placeholder="https://…"
+          value={form.logoUrl}
           disabled={!caps.branding}
-          value={form.headerImageUrl}
-          error={urlError(form.headerImageUrl)}
+          onChange={(url) => set({ logoUrl: url })}
+        />
+        <MediaUpload
+          formId={form.id}
+          kind="header"
+          label="Header image"
           hint="A banner across the top of your form."
-          onChange={(e) => set({ headerImageUrl: e.target.value })}
-        />
-        <TextInput
-          label="Background image link"
-          type="url"
-          placeholder="https://…"
+          value={form.headerImageUrl}
           disabled={!caps.branding}
-          value={form.backgroundImageUrl}
-          error={urlError(form.backgroundImageUrl)}
+          onChange={(url) => set({ headerImageUrl: url })}
+        />
+        <MediaUpload
+          formId={form.id}
+          kind="background"
+          label="Background image"
           hint="A subtle image behind the whole form page."
-          onChange={(e) => set({ backgroundImageUrl: e.target.value })}
+          value={form.backgroundImageUrl}
+          disabled={!caps.branding}
+          onChange={(url) => set({ backgroundImageUrl: url })}
         />
 
         <div>

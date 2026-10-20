@@ -31,7 +31,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const profile = await getUserProfile(auth.workspaceId);
     const clean = sanitizeFormInput(body, capabilitiesFor(profile?.plan ?? "free"));
 
-    await owned.ref.update({ ...clean, updatedAt: FieldValue.serverTimestamp() });
+        // Images only change through the upload endpoints, never through autosave.
+    const { logoUrl: _logo, headerImageUrl: _header, backgroundImageUrl: _background, ...rest } = clean;
+    await owned.ref.update({ ...rest, updatedAt: FieldValue.serverTimestamp() });
     return NextResponse.json({ updatedAt: new Date().toISOString() });
   } catch (err) {
     console.error("[forms] couldn't save:", err);

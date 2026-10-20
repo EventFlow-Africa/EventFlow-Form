@@ -2,14 +2,19 @@ import { AggregateField, FieldValue, type DocumentData, type Timestamp } from "f
 import { adminDb } from "./firebase-admin";
 import {
   DEFAULT_CONFIRMATION_EMAIL,
+  answerText,
   blankForm,
+  isComposite,
+  partKey,
   validateAnswers,
   validateForPublish,
   type Answers,
   type FormDoc,
   type FormField,
   type FormResponse,
+  type MediaKind,
 } from "./form-types";
+import { geoAnswersValid } from "./geo";
 import { ALL_CAPABILITIES, sanitizeFormInput } from "./form-validate";
 import { connection } from "next/server";
 import { capabilitiesFor, getPlan } from "./plans";
@@ -251,8 +256,19 @@ export async function getPublicForm(slug: string) {
 /** Keep only answers to real questions, as trimmed text of a sensible size. */
 function cleanAnswers(fields: FormField[], raw: Record<string, unknown>): Answers {
   const out: Answers = {};
+  const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
   for (const f of fields) {
     if (f.type === "heading") continue;
+
+    if (isComposite(f.type)) {
+      for (const p of f.parts) {
+        const v = text(raw[partKey(f.id, p)], 150);
+        if (v) out[partKey(f.id, p)] = v;
+      }
+      continue;
+    }
+
     const v = raw[f.id];
     if (Array.isArray(v)) {
       out[f.id] = v.filter((x): x is string => typeof x === "string").slice(0, 50).map((x) => x.slice(0, 500));
@@ -273,6 +289,10 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
   const raw = rawAnswers && typeof rawAnswers === "object" && !Array.isArray(rawAnswers) ? (rawAnswers as Record<string, unknown>) : {};
   const answers = cleanAnswers(form.fields, raw);
   if (Object.keys(validateAnswers(form.fields, answers)).length) {
+    throw new HttpError(400, "Please check your answers and try again.");
+  }
+    // Countries, states and LGAs must be real ones.
+  if (!geoAnswersValid(form.fields, answers)) {
     throw new HttpError(400, "Please check your answers and try again.");
   }
 
@@ -340,8 +360,9 @@ export async function listContacts(uid: string): Promise<Contact[]> {
       const emailField = form.fields.find((f) => f.type === "email");
       if (!emailField) return [];
       const phoneField = form.fields.find((f) => f.type === "tel");
-      const nameField = form.fields.find((f) => f.type === "text" && /name/i.test(f.label));
-
+      const nameField =
+        form.fields.find((f) => f.type === "name") ??
+        form.fields.find((f) => f.type === "text" && /name/i.test(f.label));
       const rs = await doc.ref.collection("responses").orderBy("submittedAt", "desc").limit(200).get();
       const contacts: Contact[] = [];
       for (const r of rs.docs) {
@@ -349,7 +370,7 @@ export async function listContacts(uid: string): Promise<Contact[]> {
         const email = typeof answers[emailField.id] === "string" ? (answers[emailField.id] as string).trim() : "";
         if (!email) continue;
 
-        const name = nameField && typeof answers[nameField.id] === "string" ? (answers[nameField.id] as string).trim() : "";
+        const name = nameField ? answerText(nameField, answers) : "";
         const phone = phoneField && typeof answers[phoneField.id] === "string" ? (answers[phoneField.id] as string).trim() : "";
         contacts.push({
           id: `${doc.id}_${r.id}`,
@@ -369,4 +390,44 @@ export async function listContacts(uid: string): Promise<Contact[]> {
     .flat()
     .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
     .slice(0, 2000);
+}
+
+/* ---------- images for form design ---------- */
+
+const MEDIA_FIELD: Record<MediaKind, "logoUrl" | "headerImageUrl" | "backgroundImageUrl"> = {
+  logo: "logoUrl",
+  header: "headerImageUrl",
+  background: "backgroundImageUrl",
+};
+
+export async function saveFormMedia(workspaceId: string, id: string, kind: MediaKind, data: Buffer, mime: string) {
+  const snap = await getOwnedForm(workspaceId, id);
+  if (!snap) throw new HttpError(404, "That form wasn't found.");
+
+  const profile = await getUserProfile(workspaceId);
+  if (!capabilitiesFor(profile?.plan ?? "free").branding) {
+    throw new HttpError(403, "Custom branding is available on Builder and above.");
+  }
+
+  await snap.ref.collection("media").doc(kind).set({ data, mime, updatedAt: FieldValue.serverTimestamp() });
+  const url = `/api/media/${snap.id}/${kind}?v=${Date.now()}`;
+  await snap.ref.update({ [MEDIA_FIELD[kind]]: url, updatedAt: FieldValue.serverTimestamp() });
+  return { url };
+}
+
+export async function removeFormMedia(workspaceId: string, id: string, kind: MediaKind) {
+  const snap = await getOwnedForm(workspaceId, id);
+  if (!snap) throw new HttpError(404, "That form wasn't found.");
+  await snap.ref.collection("media").doc(kind).delete();
+  await snap.ref.update({ [MEDIA_FIELD[kind]]: "", updatedAt: FieldValue.serverTimestamp() });
+}
+
+/** Public: anyone can see a form's design images. */
+export async function readFormMedia(id: string, kind: MediaKind) {
+  if (!isFormId(id)) return null;
+  const doc = await formsCol.doc(id).collection("media").doc(kind).get();
+  const data = doc.get("data");
+  const mime = doc.get("mime");
+  if (!data || typeof mime !== "string") return null;
+  return { data: data as Buffer, mime };
 }

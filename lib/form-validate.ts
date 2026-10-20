@@ -1,10 +1,13 @@
 import {
   DEFAULT_AFTER_SUBMIT,
   DEFAULT_CONFIRMATION_EMAIL,
+  DEFAULT_PARTS,
   FONTS,
   PURPOSES,
   THEMES,
   TYPE_LABEL,
+  allowedParts,
+  isMediaUrl,
   isWebUrl,
   type AfterSubmit,
   type FieldType,
@@ -26,7 +29,7 @@ export const ALL_CAPABILITIES: Capabilities = {
 /** The parts of a form the editor is allowed to change. */
 export type EditableForm = Pick<
   FormDoc,
-  | "title" | "description" | "purpose" | "submitText" | "showLogo" | "logoUrl" | "headerImageUrl"
+  | "title" | "description" | "purpose" | "submitText" | "showLogo" | "showIcons" | "logoUrl" | "headerImageUrl"
   | "backgroundImageUrl" | "theme" | "font" | "fields" | "afterSubmit" | "confirmationEmail" | "closedMessage"
 >;
 
@@ -39,6 +42,11 @@ const str = (v: unknown, max: number, fallback = "") => (typeof v === "string" ?
 const url = (v: unknown) => {
   const s = str(v, 2000).trim();
   return s && isWebUrl(s) ? s : "";
+};
+/** Images must be our own uploads. Pasted links are never accepted. */
+const media = (v: unknown) => {
+  const s = str(v, 300).trim();
+  return isMediaUrl(s) ? s : "";
 };
 
 /** Never trust the browser: keep only known fields, limit sizes, and apply the plan's rules. */
@@ -54,6 +62,12 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
     let id = typeof f.id === "string" && ID_RE.test(f.id) ? f.id : crypto.randomUUID();
     if (seen.has(id)) id = crypto.randomUUID();
     seen.add(id);
+
+    // Name and Address: keep only known parts, in order. Missing means "use the defaults".
+    const allowed = allowedParts(type);
+    const given = Array.isArray(f.parts) ? f.parts.filter((p): p is string => typeof p === "string") : null;
+    const parts = !allowed.length ? [] : given ? allowed.filter((p) => given.includes(p)) : [...(DEFAULT_PARTS[type] ?? [])];
+
     fields.push({
       id,
       type,
@@ -62,6 +76,7 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
       placeholder: str(f.placeholder, 300),
       required: type === "heading" ? false : f.required === true,
       options: Array.isArray(f.options) ? f.options.slice(0, 50).map((o) => str(o, 200)) : [],
+      parts,
     });
   }
 
@@ -102,9 +117,10 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
     purpose: typeof d.purpose === "string" && PURPOSES.includes(d.purpose) ? d.purpose : "General",
     submitText: str(d.submitText, 60, "Submit"),
     showLogo: caps.branding ? d.showLogo !== false : true,
-    logoUrl: caps.branding ? url(d.logoUrl) : "",
-    headerImageUrl: caps.branding ? url(d.headerImageUrl) : "",
-    backgroundImageUrl: caps.branding ? url(d.backgroundImageUrl) : "",
+    showIcons: d.showIcons !== false,
+    logoUrl: caps.branding ? media(d.logoUrl) : "",
+    headerImageUrl: caps.branding ? media(d.headerImageUrl) : "",
+    backgroundImageUrl: caps.branding ? media(d.backgroundImageUrl) : "",
     theme,
     font,
     fields,

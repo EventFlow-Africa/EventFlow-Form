@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Inbox } from "lucide-react";
-import { optionsFor, type FormDoc, type FormField, type FormResponse } from "@/lib/form-types";
+import { optionsFor, type FormDoc, type FormField, type FormResponse, answerText, isComposite  } from "@/lib/form-types";
 
 const text = (v: string | string[] | undefined) => (Array.isArray(v) ? v.join(", ") : (v ?? ""));
 
@@ -17,7 +17,9 @@ function timeAgo(iso: string) {
 }
 
 function Summary({ field, responses }: { field: FormField; responses: FormResponse[] }) {
-  const answers = responses.map((r) => r.answers[field.id]).filter((v) => v && (!Array.isArray(v) || v.length));
+    const answers = isComposite(field.type)
+    ? responses.map((r) => answerText(field, r.answers)).filter(Boolean)
+    : responses.map((r) => r.answers[field.id]).filter((v) => v && (!Array.isArray(v) || v.length));
   const isChoice = field.type === "single" || field.type === "multiple" || field.type === "dropdown" || field.type === "yesno";
 
   return (
@@ -145,7 +147,7 @@ export default function ResponsesTab({ form, responses }: { form: FormDoc; respo
                     </td>
                     {fields.map((f) => (
                       <td key={f.id} className="max-w-[18rem] px-5 py-4 text-[#0b1437]">
-                        {text(r.answers[f.id]) || <span className="text-[#9aa3b5]">—</span>}
+                        {answerText(f, r.answers) || <span className="text-[#9aa3b5]">—</span>}
                       </td>
                     ))}
                   </tr>

@@ -5,8 +5,39 @@ import type { FormStatus } from "./workspace-data";
 
 export type FieldType =
   | "text" | "textarea" | "email" | "tel" | "number" | "url"
+  | "name" | "address"
   | "single" | "multiple" | "dropdown" | "yesno"
   | "date" | "heading";
+
+export type NamePart = "first" | "middle" | "last";
+export type AddressPart = "street" | "city" | "state" | "lga" | "postal" | "country";
+
+export const NAME_PARTS: { id: NamePart; label: string }[] = [
+  { id: "first", label: "First name" },
+  { id: "middle", label: "Middle name" },
+  { id: "last", label: "Last name" },
+];
+
+export const ADDRESS_PARTS: { id: AddressPart; label: string }[] = [
+  { id: "street", label: "Street address" },
+  { id: "city", label: "City / Town" },
+  { id: "state", label: "State / Region" },
+  { id: "lga", label: "LGA (Nigeria)" },
+  { id: "postal", label: "Postal / ZIP code" },
+  { id: "country", label: "Country" },
+];
+
+/** Used when a Name or Address question is first added. */
+export const DEFAULT_PARTS: Partial<Record<FieldType, string[]>> = {
+  name: ["first", "last"],
+  address: ["street", "state", "lga", "postal", "country"],
+};
+
+export const isComposite = (t: FieldType) => t === "name" || t === "address";
+/** Answers to the parts of a Name or Address question are stored under "<questionId>:<part>". */
+export const partKey = (fieldId: string, part: string) => `${fieldId}:${part}`;
+export const allowedParts = (t: FieldType): string[] =>
+  t === "name" ? NAME_PARTS.map((p) => p.id) : t === "address" ? ADDRESS_PARTS.map((p) => p.id) : [];
 
 export type Answers = Record<string, string | string[]>;
 
@@ -18,6 +49,8 @@ export type FormField = {
   placeholder: string;
   required: boolean;
   options: string[];
+  /** For Name and Address: which parts to collect, in order. Empty for other types. */
+  parts: string[];
 };
 
 export type AfterSubmit = {
@@ -37,6 +70,11 @@ export type ConfirmationEmail = { enabled: boolean; subject: string; message: st
 export type ThemeId = "navy" | "sand" | "green" | "berry" | "black";
 export type FontId = "clean" | "classic" | "bold";
 
+export type MediaKind = "logo" | "header" | "background";
+/** Images are only ever our own uploads, served from here. */
+export const MEDIA_URL_RE = /^\/api\/media\/[A-Za-z0-9]{10,40}\/(logo|header|background)\?v=\d{1,16}$/;
+export const isMediaUrl = (v: string) => MEDIA_URL_RE.test(v);
+
 export type FormDoc = {
   id: string;
   title: string;
@@ -50,6 +88,9 @@ export type FormDoc = {
   updatedAt: string;
   submitText: string;
   showLogo: boolean;
+  /** Small icons beside each question */
+  showIcons: boolean;
+  /** Uploaded images (our own /api/media/... paths), or "" */
   logoUrl: string;
   headerImageUrl: string;
   backgroundImageUrl: string;
@@ -77,6 +118,8 @@ export const TYPE_LABEL: Record<FieldType, string> = {
   tel: "Phone number",
   number: "Number",
   url: "Website URL",
+  name: "Name",
+  address: "Address",
   single: "Single choice",
   multiple: "Multiple choice",
   dropdown: "Dropdown",
@@ -92,6 +135,8 @@ const DEFAULT_LABEL: Record<FieldType, string> = {
   tel: "Phone number",
   number: "Number",
   url: "Website",
+  name: "Name",
+  address: "Address",
   single: "Pick one",
   multiple: "Pick any that apply",
   dropdown: "Choose an option",
@@ -102,6 +147,7 @@ const DEFAULT_LABEL: Record<FieldType, string> = {
 
 export const FIELD_GROUPS: { title: string; types: FieldType[] }[] = [
   { title: "Basic", types: ["text", "textarea", "email", "tel", "number", "url"] },
+  { title: "Contact", types: ["name", "address"] },
   { title: "Choice", types: ["single", "multiple", "dropdown", "yesno"] },
   { title: "Other", types: ["date", "heading"] },
 ];
@@ -109,6 +155,8 @@ export const FIELD_GROUPS: { title: string; types: FieldType[] }[] = [
 /** A question can be switched to another type in the same group. */
 const SAME_KIND: FieldType[][] = [
   ["text", "textarea", "email", "tel", "number", "url"],
+  ["name"],
+  ["address"],
   ["single", "multiple", "dropdown", "yesno"],
   ["date"],
   ["heading"],
@@ -128,6 +176,7 @@ export function newField(type: FieldType): FormField {
     placeholder: type === "email" ? "you@example.com" : "",
     required: false,
     options: hasOptions(type) ? ["Option 1", "Option 2"] : [],
+    parts: [...(DEFAULT_PARTS[type] ?? [])],
   };
 }
 
@@ -201,6 +250,7 @@ export function blankForm(over: Partial<FormDoc> & Pick<FormDoc, "id">): FormDoc
     updatedAt: now,
     submitText: "Submit",
     showLogo: true,
+    showIcons: true,
     logoUrl: "",
     headerImageUrl: "",
     backgroundImageUrl: "",
@@ -214,7 +264,7 @@ export function blankForm(over: Partial<FormDoc> & Pick<FormDoc, "id">): FormDoc
   };
 }
 
-/** Use this when creating a form from a template or an AI draft (createFormFromTemplate / createFormFromDraft). */
+/** Use this when creating a form from a template or an AI draft. */
 const KIND_TO_TYPE: Record<TField["kind"], FieldType> = {
   text: "text",
   email: "email",
@@ -235,7 +285,79 @@ export function fieldsFromTemplate(fields: TField[]): FormField[] {
     placeholder: f.placeholder ?? "",
     required: !!f.required,
     options: f.options ?? [],
+    parts: [],
   }));
+}
+
+/* ---------- keeping answers clean while people type ---------- */
+
+const NAME_CHARS = /[^\p{L}\p{M} '.\-’]/gu;
+const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M} '.\-’]*$/u;
+
+/** Text fields: what's allowed in each kind of box. */
+export function filterInput(type: FieldType, value: string): string {
+  switch (type) {
+    case "tel": {
+      const cleaned = value.replace(/[^\d+\-\s().]/g, "");
+      return ((cleaned.startsWith("+") ? "+" : "") + cleaned.replace(/\+/g, "")).slice(0, 20);
+    }
+    case "number": {
+      let v = value.replace(/[^\d.\-]/g, "");
+      const negative = v.startsWith("-");
+      v = v.replace(/-/g, "");
+      const dot = v.indexOf(".");
+      if (dot !== -1) v = v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, "");
+      return ((negative ? "-" : "") + v).slice(0, 20);
+    }
+    case "email":
+      return value.replace(/\s/g, "").slice(0, 254);
+    case "url":
+      return value.replace(/\s/g, "").slice(0, 2000);
+    case "textarea":
+      return value.slice(0, 5000);
+    case "date":
+      return value.slice(0, 10);
+    default:
+      return value.slice(0, 200);
+  }
+}
+
+export const filterNamePart = (value: string, max = 60) => value.replace(NAME_CHARS, "").slice(0, max);
+
+export function filterPostal(value: string, country: string) {
+  return country.toLowerCase() === "nigeria"
+    ? value.replace(/\D/g, "").slice(0, 6)
+    : value.replace(/[^A-Za-z0-9 \-]/g, "").toUpperCase().slice(0, 10);
+}
+
+const BLOCKED = {
+  tel: /[^\d+\-\s().]/,
+  number: /[^\d.\-]/,
+  name: /[^\p{L}\p{M} '.\-’]/u,
+  postalNg: /\D/,
+  postal: /[^A-Za-z0-9 \-]/,
+};
+/** True when the text contains characters that this kind of box doesn't allow (used to show a hint). */
+export const hasBlocked = (kind: keyof typeof BLOCKED, value: string) => BLOCKED[kind].test(value);
+
+export const HINTS: Partial<Record<FieldType, string>> = {
+  tel: "Numbers only. You can also use + ( ) - and spaces.",
+  number: "Numbers only.",
+};
+
+export function postalOk(value: string, country: string) {
+  switch (country.toLowerCase()) {
+    case "nigeria":
+      return /^\d{6}$/.test(value);
+    case "united states":
+      return /^\d{5}(-\d{4})?$/.test(value);
+    case "united kingdom":
+      return /^[A-Za-z]{1,2}\d[A-Za-z\d]? ?\d[A-Za-z]{2}$/.test(value);
+    case "canada":
+      return /^[A-Za-z]\d[A-Za-z] ?\d[A-Za-z]\d$/.test(value);
+    default:
+      return /^[A-Za-z0-9][A-Za-z0-9 \-]{1,9}$/.test(value);
+  }
 }
 
 /* ---------- checks ---------- */
@@ -258,6 +380,9 @@ export function validateForPublish(form: FormDoc): string[] {
   form.fields.forEach((f, i) => {
     const name = f.label.trim() || `Item ${i + 1}`;
     if (!f.label.trim()) problems.push(`Item ${i + 1} needs a label.`);
+    if (isComposite(f.type) && f.parts.length === 0) {
+      problems.push(`“${name}” needs at least one part selected.`);
+    }
     if (hasOptions(f.type)) {
       const opts = optionsFor(f);
       if (opts.length < 2) problems.push(`“${name}” needs at least two options.`);
@@ -284,11 +409,36 @@ export function validateForPublish(form: FormDoc): string[] {
   return problems;
 }
 
-/** Checks one submission. Reuse this on the server when you accept real responses. */
+/** Checks one submission. The server runs this again on every real response. */
 export function validateAnswers(fields: FormField[], answers: Answers) {
   const errors: Record<string, string> = {};
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
   for (const f of fields) {
     if (f.type === "heading") continue;
+
+    /* Name and Address: each part is checked on its own */
+    if (isComposite(f.type)) {
+      const country = f.parts.includes("country") ? str(answers[partKey(f.id, "country")]) : "Nigeria";
+      for (const p of f.parts) {
+        if (p === "lga" && country.toLowerCase() !== "nigeria") continue;
+        const key = partKey(f.id, p);
+        const v = str(answers[key]);
+        if (!v) {
+          if (f.required && p !== "middle") errors[key] = "This is required.";
+          continue;
+        }
+        if (f.type === "name" || p === "city") {
+          if (v.length > (p === "city" ? 80 : 60) || !NAME_RE.test(v)) errors[key] = "Use letters only.";
+        } else if (p === "postal") {
+          if (!postalOk(v, country)) errors[key] = "Enter a valid postal code.";
+        } else if (v.length > 150) {
+          errors[key] = "That's too long.";
+        }
+      }
+      continue;
+    }
+
     const v = answers[f.id];
     const empty = Array.isArray(v) ? v.length === 0 : !v || !v.trim();
     if (empty) {
@@ -299,15 +449,71 @@ export function validateAnswers(fields: FormField[], answers: Answers) {
       if (f.type !== "multiple" || v.some((x) => !optionsFor(f).includes(x))) errors[f.id] = "Choose from the options.";
       continue;
     }
+
     const s = v.trim();
-    if (f.type === "email" && !/^\S+@\S+\.\S+$/.test(s)) errors[f.id] = "Enter a valid email address.";
-    else if (f.type === "url" && !isWebUrl(s)) errors[f.id] = "Enter a link starting with http:// or https://";
-    else if (f.type === "number" && !Number.isFinite(Number(s))) errors[f.id] = "Enter a number.";
-    else if (f.type === "tel" && !/^\+?[\d\s().-]{6,}$/.test(s)) errors[f.id] = "Enter a valid phone number.";
-    else if ((f.type === "single" || f.type === "dropdown" || f.type === "yesno") && !optionsFor(f).includes(s))
-      errors[f.id] = "Choose one of the options.";
+    if (f.type === "email") {
+      if (s.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s)) errors[f.id] = "Enter a valid email address.";
+    } else if (f.type === "url") {
+      if (!isWebUrl(s)) errors[f.id] = "Enter a link starting with http:// or https://";
+    } else if (f.type === "number") {
+      if (!/^-?\d+(\.\d+)?$/.test(s)) errors[f.id] = "Enter a number, using digits only.";
+    } else if (f.type === "tel") {
+      const digits = s.replace(/\D/g, "").length;
+      if (!/^\+?[\d\s().-]+$/.test(s) || digits < 7 || digits > 15) errors[f.id] = "Enter a valid phone number (7 to 15 digits).";
+    } else if (f.type === "date") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) errors[f.id] = "Choose a valid date.";
+    } else if (f.type === "single" || f.type === "dropdown" || f.type === "yesno") {
+      if (!optionsFor(f).includes(s)) errors[f.id] = "Choose one of the options.";
+    }
   }
   return errors;
+}
+
+/** One answer as readable text. Name and Address join their parts. */
+export function answerText(f: FormField, a: Answers): string {
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  if (f.type === "name") {
+    return NAME_PARTS.filter((p) => f.parts.includes(p.id))
+      .map((p) => str(a[partKey(f.id, p.id)]))
+      .filter(Boolean)
+      .join(" ");
+  }
+  if (f.type === "address") {
+    const order: AddressPart[] = ["street", "city", "lga", "state", "postal", "country"];
+    return order
+      .filter((p) => f.parts.includes(p))
+      .map((p) => str(a[partKey(f.id, p)]))
+      .filter(Boolean)
+      .join(", ");
+  }
+  const v = a[f.id];
+  return Array.isArray(v) ? v.join(", ") : (v ?? "");
+}
+
+/** The spreadsheet columns a question produces (Name and Address get one column per part). */
+export function fieldColumns(f: FormField): { header: string; value: (a: Answers) => string }[] {
+  if (f.type === "heading") return [];
+  if (isComposite(f.type)) {
+    const meta: { id: string; label: string }[] = f.type === "name" ? NAME_PARTS : ADDRESS_PARTS;
+    return meta
+      .filter((p) => f.parts.includes(p.id))
+      .map((p) => ({
+        header: `${f.label} (${p.label})`,
+        value: (a: Answers) => {
+          const v = a[partKey(f.id, p.id)];
+          return typeof v === "string" ? v : "";
+        },
+      }));
+  }
+  return [
+    {
+      header: f.label,
+      value: (a: Answers) => {
+        const v = a[f.id];
+        return Array.isArray(v) ? v.join("; ") : (v ?? "");
+      },
+    },
+  ];
 }
 
 /** Where to send someone after they submit, or "" to show the thank-you message. */

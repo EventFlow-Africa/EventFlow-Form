@@ -1,4 +1,4 @@
-import type { FormDoc, FormResponse } from "./form-types";
+import { fieldColumns, type FormDoc, type FormResponse } from "./form-types";
 
 /** Quote a CSV cell, and stop spreadsheet apps from running cells that start with = + - @ */
 export function csvCell(value: string) {
@@ -19,16 +19,10 @@ export function downloadCsv(filename: string, rows: string[][]) {
 }
 
 export function exportFormResponses(form: FormDoc, responses: FormResponse[]) {
-  const fields = form.fields.filter((f) => f.type !== "heading");
+  const columns = form.fields.flatMap(fieldColumns);
   const rows = [
-    ["Submitted", ...fields.map((f) => f.label)],
-    ...responses.map((r) => [
-      new Date(r.submittedAt).toISOString(),
-      ...fields.map((f) => {
-        const v = r.answers[f.id];
-        return Array.isArray(v) ? v.join("; ") : (v ?? "");
-      }),
-    ]),
+    ["Submitted", ...columns.map((c) => c.header)],
+    ...responses.map((r) => [new Date(r.submittedAt).toISOString(), ...columns.map((c) => c.value(r.answers))]),
   ];
   downloadCsv(`${form.slug || "form"}-responses-${new Date().toISOString().slice(0, 10)}.csv`, rows);
 }
