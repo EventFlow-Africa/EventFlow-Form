@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import AiBuilder from "@/components/workspace/AiBuilder";
 import { getBuilderConversation } from "@/lib/workspace-data";
@@ -5,7 +6,7 @@ import { getWorkspaceUser } from "@/lib/workspace-session";
 
 export const metadata: Metadata = { title: "Create with AI | EventFlow Forms" };
 
-export default async function BuildPage() {
+async function BuildContent() {
   const [user, conversation] = await Promise.all([getWorkspaceUser(), getBuilderConversation()]);
   const firstName = user.name.trim().split(/\s+/)[0] || "there";
 
@@ -27,5 +28,13 @@ export default async function BuildPage() {
 
       <AiBuilder firstName={firstName} initial={conversation} />
     </>
+  );
+}
+
+export default function BuildPage() {
+  return (
+    <Suspense fallback={null}>
+      <BuildContent />
+    </Suspense>
   );
 }

@@ -7,13 +7,14 @@
 */
 import { redirect } from "next/navigation";
 import type { TField } from "./templates";
-import type { FormDoc, FormResponse } from "./form-types";
 import { getPlan } from "./plans";
 import { getSession } from "./session";
 import { getUserProfile, hasPasswordSignIn } from "./user-profile";
 import { getFormForEditor, getFormTotals, getUsageSummary, listContacts, listFormItems } from "./forms-store";
 import { listInvitations, listMembers } from "./team-store";
+import { loadConversation } from "./builder-store";
 import { getWorkspaceContext, roleAtLeast } from "./workspace";
+import type { FormDoc, FormField, FormResponse } from "./form-types";
 
 export type FormStatus = "draft" | "published";
 
@@ -248,7 +249,7 @@ export type FormDraftField = import("./templates").TField;
 export type FormDraft = {
   title: string;
   description?: string;
-  fields: TField[];
+  fields: FormField[];
 };
 export type BuilderMessage = {
   id: string;
@@ -264,9 +265,11 @@ export type BuilderConversation = {
 };
 
 /** The person's most recent builder conversation, so it's still there when they come back. */
+/** The person's most recent builder conversation, so it's still there when they come back. */
 export async function getBuilderConversation(): Promise<BuilderConversation> {
-  // TODO: load the saved conversation for the signed-in person.
-  return { messages: [] };
+  const ctx = await getWorkspaceContext();
+  if (!ctx) redirect("/login");
+  return loadConversation(ctx.userId);
 }
 
 /* ---------- form editor ---------- */

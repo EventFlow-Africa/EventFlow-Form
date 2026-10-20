@@ -1,28 +1,7 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowRight, Pencil, Sparkles } from "lucide-react";
-import { createBlankForm } from "@/lib/workspace-client";
+import { ArrowRight, Pencil, Sparkles, Upload } from "lucide-react";
 
 export default function StartOptions() {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const createManual = async () => {
-    setError("");
-    setBusy(true);
-    try {
-      const { id } = await createBlankForm();
-      router.push(`/dashboard/forms/${id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't create the form. Please try again.");
-      setBusy(false);
-    }
-  };
-
   return (
     <>
       <div className="mt-10 grid gap-5 md:grid-cols-[1.25fr_1fr]">
@@ -48,7 +27,7 @@ export default function StartOptions() {
           </Link>
         </section>
 
-        {/* Manual */}
+        {/* Manual: goes straight to a new blank form */}
         <section
           aria-labelledby="manual-title"
           className="flex flex-col rounded-2xl border border-[#e3e8f0] bg-white p-8 shadow-sm"
@@ -62,22 +41,33 @@ export default function StartOptions() {
           <p className="mt-3 max-w-md text-base leading-relaxed text-[#5b6478]">
             Choose your fields and build your form exactly the way you want.
           </p>
-          <button
-            type="button"
-            onClick={createManual}
-            disabled={busy}
-            className="mt-8 inline-flex h-12 w-fit items-center gap-2 rounded-xl bg-[#14246b] px-5 text-base font-medium text-white shadow-md transition hover:bg-[#0b1437] disabled:opacity-60"
+          <Link
+            href="/dashboard/forms/blank"
+            prefetch={false}
+            className="mt-8 inline-flex h-12 w-fit items-center gap-2 rounded-xl bg-[#14246b] px-5 text-base font-medium text-white shadow-md transition hover:bg-[#0b1437]"
           >
-            {busy ? "Creating…" : "Build manually"} <ArrowRight className="size-4" aria-hidden />
-          </button>
+            Build manually <ArrowRight className="size-4" aria-hidden />
+          </Link>
         </section>
       </div>
 
-      {error && (
-        <p role="alert" className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </p>
-      )}
+      <Link
+        href="/dashboard/forms/import"
+        className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#e3e8f0] bg-white px-6 py-5 shadow-sm transition hover:border-[#14246b]"
+      >
+        <span className="flex items-center gap-4">
+          <span className="grid size-11 place-items-center rounded-xl bg-[#e3ebfb] text-[#14246b]">
+            <Upload className="size-5" aria-hidden />
+          </span>
+          <span>
+            <span className="block text-base font-semibold text-[#0b1437]">Import a form</span>
+            <span className="block text-sm text-[#5b6478]">
+              Already have one on Google Forms, Typeform or Jotform? Bring it over.
+            </span>
+          </span>
+        </span>
+        <ArrowRight className="size-5 text-[#14246b]" aria-hidden />
+      </Link>
     </>
   );
 }

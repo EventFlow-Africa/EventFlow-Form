@@ -1,10 +1,4 @@
-/*
-  Workspace navigation, defined once.
-  Place at: components/workspace/nav.ts
 
-  Everything lives under /dashboard so it never collides with the public
-  /templates and /pricing pages.
-*/
 
 import {
   Contact,
@@ -35,7 +29,10 @@ export const NAV_ITEMS: NavItem[] = [
     label: "All forms",
     href: "/dashboard/forms",
     icon: FileText,
-    isActive: (p) => p === "/dashboard/forms" || (p.startsWith("/dashboard/forms/") && p !== "/dashboard/forms/new"),
+    isActive: (p) =>
+      p === "/dashboard/forms" ||
+      (p.startsWith("/dashboard/forms/") &&
+        !["/dashboard/forms/new", "/dashboard/forms/import", "/dashboard/forms/blank"].includes(p)),
   },
   { label: "Templates", href: "/dashboard/templates", icon: LayoutTemplate },
   { label: "Team", href: "/dashboard/team", icon: Users },

@@ -7,7 +7,7 @@ import { FilePlus, Plus, Sparkles, Upload } from "lucide-react";
 
 export const CREATE_OPTIONS = [
   { label: "Build with AI", desc: "Describe it, we create it", href: "/dashboard/build", icon: Sparkles },
-  { label: "Start from scratch", desc: "Begin with a blank form", href: "/dashboard/forms/new", icon: FilePlus },
+  { label: "Start from scratch", desc: "Begin with a blank form", href: "/dashboard/forms/blank", icon: FilePlus },
   { label: "Import form", desc: "Bring in an existing form", href: "/dashboard/forms/import", icon: Upload },
 ];
 
@@ -48,6 +48,7 @@ export function CreateFormFab() {
                 key={label}
                 href={href}
                 role="menuitem"
+                prefetch={false}
                 onClick={() => setOpen(false)}
                 className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition hover:bg-[#f3f5fb]"
               >

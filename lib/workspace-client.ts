@@ -117,27 +117,6 @@ export async function cancelScheduledChange(): Promise<void> {
   throw new Error(NOT_CONNECTED);
 }
 
-/* ---------- AI form builder ---------- */
-
-/**
- * Send one message to the form-building AI and return its reply. Keep the conversation saved
- * on the server, return the same conversationId on later calls, and attach a `draft` to the
- * reply whenever the form changes. Keep your AI provider key on the server, never in the browser.
- */
-export async function sendBuilderMessage(_input: {
-  conversationId?: string;
-  message: string;
-}): Promise<{ conversationId: string; reply: BuilderMessage }> {
-  throw new Error(NOT_CONNECTED);
-}
-
-/** Turn a draft into a real form (as a draft) and return its id. Enforce the plan's form limit. */
-export async function createFormFromDraft(_input: {
-  conversationId?: string;
-  draft: FormDraft;
-}): Promise<{ id: string }> {
-  throw new Error(NOT_CONNECTED);
-}
 
 /* ---------- form editor ---------- */
 
@@ -183,4 +162,39 @@ export async function acceptInvitation(token: string): Promise<{ workspaceName: 
 
 export async function leaveWorkspace(): Promise<void> {
   await request("/api/team/leave", "POST");
+}
+
+
+export async function sendBuilderMessage(input: {
+  conversationId?: string;
+  message: string;
+}): Promise<{ conversationId: string; reply: BuilderMessage }> {
+  return request("/api/builder", "POST", { message: input.message });
+}
+
+export async function createFormFromDraft(input: {
+  conversationId?: string;
+  draft: FormDraft;
+}): Promise<{ id: string }> {
+  return request("/api/forms", "POST", { source: "draft", draft: input.draft });
+}
+
+/** Clear the saved conversation and start fresh. */
+export async function resetBuilder(): Promise<void> {
+  await request("/api/builder", "DELETE");
+}
+
+/** Reads a screenshot, PDF or pasted text and returns a draft form, plus notes on anything not brought over. */
+export async function importFormFromSource(input: {
+  file?: File;
+  text?: string;
+}): Promise<{ draft: FormDraft; notes: string[] }> {
+  const body = new FormData();
+  if (input.file) body.append("file", input.file);
+  if (input.text) body.append("text", input.text);
+
+  const res = await fetch("/api/forms/import", { method: "POST", body });
+  const data = (await res.json().catch(() => null)) as { draft?: FormDraft; notes?: string[]; error?: string } | null;
+  if (!res.ok || !data?.draft) throw new Error(data?.error ?? "Couldn't import that form. Please try again.");
+  return { draft: data.draft, notes: data.notes ?? [] };
 }

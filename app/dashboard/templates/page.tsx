@@ -4,6 +4,7 @@
 
 import type { Metadata } from "next";
 import WorkspaceTemplates from "@/components/workspace/WorkspaceTemplates";
+import { CreateFormFab } from "@/components/workspace/CreateFormFab";
 
 export const metadata: Metadata = {
   title: "Templates | EventFlow Forms",
@@ -20,6 +21,7 @@ export default function DashboardTemplatesPage() {
       <div className="mt-8">
         <WorkspaceTemplates />
       </div>
+      <CreateFormFab />
     </>
   );
 }

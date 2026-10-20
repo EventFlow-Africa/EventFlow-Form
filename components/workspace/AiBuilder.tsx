@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ArrowUp } from "lucide-react";
-import { createFormFromDraft, sendBuilderMessage } from "@/lib/workspace-client";
+import { ArrowRight, ArrowUp, RotateCcw } from "lucide-react";
+import { TYPE_LABEL } from "@/lib/form-types";
+import { createFormFromDraft, resetBuilder, sendBuilderMessage } from "@/lib/workspace-client";
 import type { BuilderConversation, BuilderMessage, FormDraft } from "@/lib/workspace-data";
 
 const MAX = 2000;
@@ -14,26 +15,17 @@ const SUGGESTIONS = [
   { label: "Applications", prompt: "Create an application form for people applying to join our programme." },
 ];
 
-const KIND_LABEL: Record<string, string> = {
-  text: "Short text",
-  email: "Email",
-  tel: "Phone",
-  textarea: "Long text",
-  select: "Dropdown",
-  scale: "Single choice",
-  chips: "Multiple choice",
-  yesno: "Yes / No",
-};
-
 /* ---------- a generated form, shown inside the chat ---------- */
 
 function DraftCard({
   draft,
   opening,
+  error,
   onOpen,
 }: {
   draft: FormDraft;
   opening: boolean;
+  error?: string;
   onOpen: () => void;
 }) {
   return (
@@ -44,12 +36,12 @@ function DraftCard({
       <ul className="mt-4 divide-y divide-[#e3e8f0] rounded-lg border border-[#e3e8f0] bg-white">
         {draft.fields.map((f) => (
           <li key={f.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-            <span className="text-[#0b1437]">
+            <span className={f.type === "heading" ? "font-semibold text-[#0b1437]" : "text-[#0b1437]"}>
               {f.label}
               {f.required && <span className="ml-0.5 text-red-500">*</span>}
             </span>
             <span className="shrink-0 rounded-full bg-[#edf1f8] px-2.5 py-1 text-xs text-[#5b6478]">
-              {KIND_LABEL[f.kind] ?? f.kind}
+              {TYPE_LABEL[f.type]}
             </span>
           </li>
         ))}
@@ -66,6 +58,11 @@ function DraftCard({
         </button>
         <span className="text-sm text-[#5b6478]">Ask for changes below to refine it first.</span>
       </div>
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-red-600">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -87,7 +84,7 @@ export default function AiBuilder({
   const [error, setError] = useState("");
   const [retryText, setRetryText] = useState("");
   const [openingId, setOpeningId] = useState<string | null>(null);
-  const [openError, setOpenError] = useState("");
+  const [openError, setOpenError] = useState<{ id: string; text: string } | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -133,14 +130,28 @@ export default function AiBuilder({
 
   const openDraft = async (msg: BuilderMessage) => {
     if (!msg.draft) return;
-    setOpenError("");
+    setOpenError(null);
     setOpeningId(msg.id);
     try {
       const { id } = await createFormFromDraft({ conversationId, draft: msg.draft });
       router.push(`/dashboard/forms/${id}`);
     } catch (err) {
-      setOpenError(err instanceof Error ? err.message : "Couldn't create the form. Please try again.");
+      setOpenError({ id: msg.id, text: err instanceof Error ? err.message : "Couldn't create the form. Please try again." });
       setOpeningId(null);
+    }
+  };
+
+  const startOver = async () => {
+    if (!window.confirm("Start a new conversation? This one will be cleared. Forms you've already created stay as they are.")) return;
+    setError("");
+    try {
+      await resetBuilder();
+      setMessages([]);
+      setConversationId(undefined);
+      setRetryText("");
+      setOpenError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't start a new conversation.");
     }
   };
 
@@ -209,54 +220,73 @@ export default function AiBuilder({
       )}
 
       {started && (
-        <ol className="space-y-6" aria-label="Conversation">
-          {messages.map((m) => (
-            <li key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
-              {m.role === "user" ? (
-                <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-[#14246b] px-5 py-3.5 text-base text-white">
-                  {m.text}
+        <>
+          <div className="mb-6 flex justify-end">
+            <button
+              type="button"
+              onClick={startOver}
+              className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-[#5b6478] transition hover:bg-white hover:text-[#0b1437]"
+            >
+              <RotateCcw className="size-4" aria-hidden /> New conversation
+            </button>
+          </div>
+
+          <ol className="space-y-6" aria-label="Conversation">
+            {messages.map((m) => (
+              <li key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
+                {m.role === "user" ? (
+                  <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-[#14246b] px-5 py-3.5 text-base text-white">
+                    {m.text}
+                  </p>
+                ) : (
+                  <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-white px-5 py-4 shadow-sm">
+                    <p className="whitespace-pre-wrap text-base leading-relaxed text-[#0b1437]">{m.text}</p>
+                    {m.draft && (
+                      <DraftCard
+                        draft={m.draft}
+                        opening={openingId === m.id}
+                        error={openError?.id === m.id ? openError.text : undefined}
+                        onOpen={() => openDraft(m)}
+                      />
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+
+            {busy && (
+              <li aria-live="polite">
+                <p className="inline-block rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-white px-5 py-3.5 text-base text-[#5b6478] shadow-sm">
+                  Working on your form…
                 </p>
-              ) : (
-                <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-white px-5 py-4 shadow-sm">
-                  <p className="whitespace-pre-wrap text-base leading-relaxed text-[#0b1437]">{m.text}</p>
-                  {m.draft && (
-                    <DraftCard draft={m.draft} opening={openingId === m.id} onOpen={() => openDraft(m)} />
-                  )}
-                  {openError && openingId === null && m.draft && (
-                    <p role="alert" className="mt-3 text-sm text-red-600">
-                      {openError}
-                    </p>
+              </li>
+            )}
+
+            {error && (
+              <li>
+                <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {error}
+                  {retryText && (
+                    <button type="button" onClick={() => send(retryText, true)} className="ml-3 font-semibold underline">
+                      Try again
+                    </button>
                   )}
                 </div>
-              )}
-            </li>
-          ))}
+              </li>
+            )}
+          </ol>
+        </>
+      )}
 
-          {busy && (
-            <li aria-live="polite">
-              <p className="inline-block rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-white px-5 py-3.5 text-base text-[#5b6478] shadow-sm">
-                Working on your form…
-              </p>
-            </li>
+      {!started && error && (
+        <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+          {retryText && (
+            <button type="button" onClick={() => send(retryText, true)} className="ml-3 font-semibold underline">
+              Try again
+            </button>
           )}
-
-          {error && (
-            <li>
-              <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-                {error}
-                {retryText && (
-                  <button
-                    type="button"
-                    onClick={() => send(retryText, true)}
-                    className="ml-3 font-semibold underline"
-                  >
-                    Try again
-                  </button>
-                )}
-              </div>
-            </li>
-          )}
-        </ol>
+        </p>
       )}
 
       <div className={started ? "sticky bottom-4 mt-8" : "mt-12"}>{composer}</div>
