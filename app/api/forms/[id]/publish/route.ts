@@ -12,7 +12,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const auth = await authorize(request);
   if ("error" in auth) return auth.error;
   try {
-    return NextResponse.json(await publishOwnedForm(auth.uid, (await params).id));
+    return NextResponse.json(await publishOwnedForm(auth.workspaceId, (await params).id));
   } catch (err) {
     return fail(err);
   }
@@ -23,7 +23,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   const auth = await authorize(request);
   if ("error" in auth) return auth.error;
   try {
-    await unpublishOwnedForm(auth.uid, (await params).id);
+    await unpublishOwnedForm(auth.workspaceId, (await params).id);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return fail(err);
