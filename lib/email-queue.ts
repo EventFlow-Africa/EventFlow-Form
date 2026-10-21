@@ -1,0 +1,230 @@
+import { createHash, randomBytes } from "node:crypto";
+import { FieldValue, Timestamp, type DocumentData, type DocumentReference } from "firebase-admin/firestore";
+import { getSequence } from "./automations-store";
+import { EmailError, isEmailConfigured, sendEmail } from "./email";
+import { adminDb } from "./firebase-admin";
+import { answerText, type Answers, type FormDoc } from "./form-types";
+import { capabilitiesFor, hasAutomations } from "./plans";
+import { getUserProfile } from "./user-profile";
+
+const queue = adminDb.collection("email_queue");
+const HOUR = 3_600_000;
+const MINUTE = 60_000;
+
+const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+const suppressionId = (workspaceId: string, email: string) =>
+  createHash("sha256").update(`${workspaceId}:${email}`).digest("hex");
+const isSuppressed = async (workspaceId: string, email: string) =>
+  (await adminDb.collection("email_suppressions").doc(suppressionId(workspaceId, email)).get()).exists;
+
+/* ---------- writing the email ---------- */
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** {{name}} becomes the first name, {{form}} the form's title. */
+const render = (text: string, v: { name: string; form: string }) =>
+  text
+    .replace(/\{\{\s*name\s*\}\}/gi, v.name.split(/\s+/)[0] || "there")
+    .replace(/\{\{\s*form\s*\}\}/gi, v.form);
+
+function build(body: string, formTitle: string, pageUrl: string) {
+  const text = `${body}\n\n--\nYou received this email because you submitted "${formTitle}".\nUnsubscribe: ${pageUrl}`;
+  const html =
+    `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#0b1437">${esc(body).replace(/\n/g, "<br>")}</div>` +
+    `<p style="font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;margin-top:32px;border-top:1px solid #e5e7eb;padding-top:12px">` +
+    `You received this email because you submitted &ldquo;${esc(formTitle)}&rdquo;. <a href="${pageUrl}" style="color:#6b7280">Unsubscribe</a></p>`;
+  return { text, html };
+}
+
+/* ---------- queueing ---------- */
+
+/** Called after a response is saved. Never throws into the submission. */
+export async function enqueueEmailsForResponse(input: {
+  workspaceId: string;
+  form: FormDoc;
+  responseId: string;
+  answers: Answers;
+}) {
+  if (!isEmailConfigured()) return;
+  const { workspaceId, form, responseId, answers } = input;
+
+  // Who to email: the first Email question, if it was answered.
+  const emailField = form.fields.find((f) => f.type === "email");
+  const raw = emailField ? answers[emailField.id] : undefined;
+  const to = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) return;
+
+  const owner = await getUserProfile(workspaceId);
+  const planId = owner?.plan ?? "free";
+  const sequence = hasAutomations(planId) ? await getSequence(workspaceId) : null;
+  const sequenceOn = !!sequence?.active;
+  const formConfirmation = capabilitiesFor(planId).confirmationEmail && form.confirmationEmail.enabled;
+  if (!sequenceOn && !formConfirmation) return;
+  if (await isSuppressed(workspaceId, to)) return;
+
+  const nameField =
+    form.fields.find((f) => f.type === "name") ?? form.fields.find((f) => f.type === "text" && /name/i.test(f.label));
+  const name = nameField ? answerText(nameField, answers) : "";
+
+  const token = randomBytes(18).toString("base64url");
+  const now = Date.now();
+  const base = {
+    workspaceId,
+    formId: form.id,
+    formTitle: form.title || "your form",
+    responseId,
+    to,
+    name,
+    replyTo: owner?.email ?? "",
+    unsubscribeToken: token,
+    attempts: 0,
+  };
+
+  const jobs: Array<Record<string, unknown> & { sendAt: number }> = [];
+  if (formConfirmation) {
+    jobs.push({ ...base, kind: "form-confirmation", subject: form.confirmationEmail.subject, body: form.confirmationEmail.message, sendAt: now });
+  }
+  if (sequenceOn && sequence) {
+    let at = now;
+    for (const step of sequence.steps) {
+      if (step.kind === "confirmation") {
+        // A form's own confirmation email replaces step 1, so nobody gets two.
+        if (!formConfirmation) jobs.push({ ...base, kind: "sequence-confirmation", subject: step.subject, body: step.body, sendAt: now });
+        continue;
+      }
+      at += (step.waitHours ?? 24) * HOUR; // waits add up: each follow-up waits after the one before
+      jobs.push({ ...base, kind: "follow-up", subject: step.subject, body: step.body, sendAt: at });
+    }
+  }
+  if (!jobs.length) return;
+
+  const batch = adminDb.batch();
+  batch.set(adminDb.collection("email_unsub").doc(token), { workspaceId, email: to, createdAt: FieldValue.serverTimestamp() });
+  for (const j of jobs) {
+    batch.set(queue.doc(), {
+      ...j,
+      sendAt: Timestamp.fromMillis(j.sendAt),
+      lockedUntil: Timestamp.fromMillis(0),
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  }
+  await batch.commit();
+}
+
+/* ---------- sending ---------- */
+
+async function log(job: DocumentData, status: "sent" | "failed" | "cancelled", error = "") {
+  await adminDb
+    .collection("email_log")
+    .add({
+      workspaceId: job.workspaceId,
+      formId: job.formId,
+      to: job.to,
+      subject: job.subject,
+      kind: job.kind,
+      status,
+      error,
+      at: FieldValue.serverTimestamp(),
+    })
+    .catch(() => {});
+}
+
+/** Takes a job for 5 minutes, so two runs can't send the same email. */
+async function claim(ref: DocumentReference): Promise<DocumentData | null> {
+  return adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return null;
+    const locked = snap.get("lockedUntil") as Timestamp | undefined;
+    if (locked && locked.toMillis() > Date.now()) return null;
+    tx.update(ref, { lockedUntil: Timestamp.fromMillis(Date.now() + 5 * MINUTE) });
+    return snap.data() ?? null;
+  });
+}
+
+/** Sends the emails that are due. Safe to call often: from a scheduler, and right after a submission. */
+export async function processDueEmails(limit = 20) {
+  if (!isEmailConfigured()) return { sent: 0, failed: 0 };
+
+  const due = await queue.where("sendAt", "<=", Timestamp.now()).orderBy("sendAt").limit(limit).get();
+  let sent = 0;
+  let failed = 0;
+
+  for (const d of due.docs) {
+    const job = await claim(d.ref);
+    if (!job) continue;
+
+    if (await isSuppressed(job.workspaceId, job.to)) {
+      await d.ref.delete();
+      await log(job, "cancelled", "Unsubscribed");
+      continue;
+    }
+    if (job.kind === "follow-up" || job.kind === "sequence-confirmation") {
+      const owner = await getUserProfile(job.workspaceId);
+      const seq = hasAutomations(owner?.plan ?? "free") ? await getSequence(job.workspaceId) : null;
+      if (!seq?.active) {
+        await d.ref.delete();
+        await log(job, "cancelled", "Sequence is paused");
+        continue;
+      }
+    }
+
+    const vars = { name: String(job.name ?? ""), form: String(job.formTitle ?? "") };
+    const subject = render(String(job.subject), vars).replace(/[\r\n]+/g, " ").slice(0, 200);
+    const pageUrl = `${appUrl()}/unsubscribe/${job.unsubscribeToken}`;
+    const { text, html } = build(render(String(job.body), vars), vars.form, pageUrl);
+
+    try {
+      await sendEmail({
+        to: job.to,
+        subject,
+        text,
+        html,
+        replyTo: job.replyTo || undefined,
+        unsubscribeUrl: `${appUrl()}/api/unsubscribe/${job.unsubscribeToken}`,
+        idempotencyKey: d.id,
+      });
+      await d.ref.delete();
+      await log(job, "sent");
+      sent++;
+    } catch (err) {
+      const attempts = Number(job.attempts ?? 0) + 1;
+      const permanent = err instanceof EmailError && err.permanent;
+      const message = err instanceof Error ? err.message.slice(0, 300) : "Unknown error";
+      if (permanent || attempts >= 3) {
+        await d.ref.delete();
+        await log(job, "failed", message);
+        failed++;
+      } else {
+        // Try again later: 15 minutes, then 30.
+        await d.ref.update({
+          attempts,
+          sendAt: Timestamp.fromMillis(Date.now() + attempts * 15 * MINUTE),
+          lockedUntil: Timestamp.fromMillis(0),
+        });
+      }
+    }
+  }
+  return { sent, failed };
+}
+
+/* ---------- unsubscribing ---------- */
+
+export async function unsubscribeByToken(token: string): Promise<boolean> {
+  if (!/^[A-Za-z0-9_-]{16,40}$/.test(token)) return false;
+  const snap = await adminDb.collection("email_unsub").doc(token).get();
+  if (!snap.exists) return false;
+
+  const workspaceId = String(snap.get("workspaceId"));
+  const email = String(snap.get("email"));
+
+  await adminDb
+    .collection("email_suppressions")
+    .doc(suppressionId(workspaceId, email))
+    .set({ workspaceId, createdAt: FieldValue.serverTimestamp() });
+
+  const pending = await queue.where("workspaceId", "==", workspaceId).where("to", "==", email).get();
+  const batch = adminDb.batch();
+  pending.docs.forEach((p) => batch.delete(p.ref));
+  await batch.commit();
+  return true;
+}

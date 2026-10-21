@@ -39,6 +39,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Contacts", href: "/dashboard/contacts", icon: Contact },
   { label: "Automations", href: "/dashboard/automations", icon: Workflow },
   { label: "Custom domains", href: "/dashboard/domains", icon: Globe },
+  { label: "Invite a Friend", href: "/dashboard/invite", icon: Globe },
   
 ];
 

@@ -7,7 +7,6 @@
 */
 import { redirect } from "next/navigation";
 import type { TField } from "./templates";
-import { getPlan } from "./plans";
 import { getSession } from "./session";
 import { getUserProfile, hasPasswordSignIn } from "./user-profile";
 import { getFormForEditor, getFormTotals, getUsageSummary, listContacts, listFormItems } from "./forms-store";
@@ -15,6 +14,9 @@ import { listInvitations, listMembers } from "./team-store";
 import { loadConversation } from "./builder-store";
 import { getWorkspaceContext, roleAtLeast } from "./workspace";
 import type { FormDoc, FormField, FormResponse } from "./form-types";
+import { getSequence } from "./automations-store";
+import { isEmailConfigured } from "./email";
+import { getPlan, hasAutomations } from "./plans";
 
 export type FormStatus = "draft" | "published";
 
@@ -101,11 +103,16 @@ const DEFAULT_SEQUENCE: Sequence = {
   ],
 };
 
+
 export async function getAutomations(): Promise<AutomationsData> {
-  // TODO: canUse = the workspace plan includes email sequences (Creator or higher),
-  // emailProviderConnected = a sending provider is configured, sequence = the saved one.
-  // Set canUse to true here to preview the editor.
-  return { canUse: false, emailProviderConnected: false, sequence: DEFAULT_SEQUENCE };
+  const ctx = await getWorkspaceContext();
+  if (!ctx) redirect("/login");
+
+  const profile = await getUserProfile(ctx.workspaceId);
+  const canUse = hasAutomations(profile?.plan ?? "free");
+  const stored = canUse ? await getSequence(ctx.workspaceId) : null;
+
+  return { canUse, emailProviderConnected: isEmailConfigured(), sequence: stored ?? DEFAULT_SEQUENCE };
 }
 
 /* ---------- team ---------- */
@@ -358,7 +365,7 @@ export async function getFormEditorData(id: string): Promise<FormEditorData | nu
     form: found.form,
     responses: found.responses,
     planId: profile?.plan ?? "free",
-    emailProviderConnected: false, // TODO: true once an email provider is connected
+        emailProviderConnected: isEmailConfigured(),
   };
 }
 

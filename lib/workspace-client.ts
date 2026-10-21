@@ -55,16 +55,6 @@ export async function deleteForm(formId: string): Promise<void> {
   await request(`/api/forms/${encodeURIComponent(formId)}`, "DELETE");
 }
 
-/** Save the follow-up email sequence for the workspace. */
-export async function saveSequence(_sequence: Sequence): Promise<void> {
-  throw new Error(NOT_CONNECTED);
-}
-
-/** Turn the saved sequence on or off. */
-export async function setSequenceActive(_active: boolean): Promise<void> {
-  throw new Error(NOT_CONNECTED);
-}
-
 /**
  * Create a checkout session for a plan and return where to send the person to pay.
  * The plan only changes after your payment provider confirms payment (use a webhook).
@@ -211,4 +201,12 @@ export async function uploadFormMedia(formId: string, kind: MediaKind, file: Blo
 
 export async function removeFormMedia(formId: string, kind: MediaKind): Promise<void> {
   await request(`/api/forms/${encodeURIComponent(formId)}/media/${kind}`, "DELETE");
+}
+
+export async function saveSequence(sequence: Sequence): Promise<void> {
+  await request("/api/automations", "PUT", sequence);
+}
+
+export async function setSequenceActive(active: boolean): Promise<void> {
+  await request("/api/automations/active", "PUT", { active });
 }

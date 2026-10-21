@@ -145,7 +145,7 @@ export default function SequenceEditor({
     try {
       await setSequenceActive(next);
       setActive(next);
-      setMessage({ kind: "ok", text: next ? "Sequence activated." : "Sequence paused." });
+      setMessage({ kind: "ok", text: next ? "Sequence activated." : "Sequence paused. Emails already scheduled were cancelled." });
     } catch (err) {
       setMessage({ kind: "error", text: err instanceof Error ? err.message : "Couldn't update activation." });
     } finally {
@@ -267,6 +267,9 @@ export default function SequenceEditor({
                     onChange={(ev) => update(step.id, { body: ev.target.value }, "body")}
                     className={areaCls}
                   />
+                                    <p className="mt-1.5 text-xs text-[#5b6478]">
+                    Use {"{{name}}"} for the person&apos;s first name and {"{{form}}"} for the form&apos;s title.
+                  </p>
                 </Field>
               </div>
             </li>
@@ -304,7 +307,7 @@ export default function SequenceEditor({
       </div>
 
       {/* Other channels */}
-      <div className="mt-12 grid gap-5 sm:grid-cols-2">
+      {/* <div className="mt-12 grid gap-5 sm:grid-cols-2">
         {["WhatsApp", "SMS"].map((channel) => (
           <section key={channel} className="rounded-2xl border border-[#e3e8f0] bg-white p-7">
             <h2 className="text-xl font-semibold tracking-tight text-[#0b1437]">{channel}</h2>
@@ -313,7 +316,7 @@ export default function SequenceEditor({
             </p>
           </section>
         ))}
-      </div>
+      </div> */}
     </>
   );
 }

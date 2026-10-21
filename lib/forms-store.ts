@@ -16,7 +16,7 @@ import {
 } from "./form-types";
 import { geoAnswersValid } from "./geo";
 import { ALL_CAPABILITIES, sanitizeFormInput } from "./form-validate";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { capabilitiesFor, getPlan } from "./plans";
 import { getUserProfile } from "./user-profile";
 import type { Contact, FormListItem } from "./workspace-data";
@@ -317,6 +317,14 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
     tx.set(usageRef, { ownerId, month, submissions: FieldValue.increment(1) }, { merge: true });
     tx.set(dailyRef, { ownerId, day, submissions: FieldValue.increment(1) }, { merge: true });
   });
+    // Emails (confirmation and follow-ups). A problem here never fails the person's submission.
+  try {
+    const { enqueueEmailsForResponse, processDueEmails } = await import("./email-queue");
+    await enqueueEmailsForResponse({ workspaceId: ownerId, form, responseId: responseRef.id, answers });
+    after(() => processDueEmails(10).catch((err) => console.error("[email] couldn't send:", err)));
+  } catch (err) {
+    console.error("[email] couldn't queue:", err);
+  }
 }
 
 /* ---------- numbers for the dashboard ---------- */

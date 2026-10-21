@@ -134,3 +134,6 @@ export function capabilitiesFor(planId: string): Capabilities {
     embed: rank >= 2,
   };
 }
+
+/** Email sequences are included from Creator upwards. */
+export const hasAutomations = (planId: string) => ["creator", "influencer"].includes(planId);

@@ -1,17 +1,12 @@
-/*
-  Place at: app/dashboard/automations/page.tsx
-*/
-
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import FeatureLocked from "@/components/workspace/FeatureLocked";
 import SequenceEditor from "@/components/workspace/SequenceEditor";
 import { getAutomations } from "@/lib/workspace-data";
 
-export const metadata: Metadata = {
-  title: "Automations | EventFlow Forms",
-};
+export const metadata: Metadata = { title: "Automations | EventFlow Forms" };
 
-export default async function AutomationsPage() {
+async function AutomationsContent() {
   const data = await getAutomations();
 
   return (
@@ -30,5 +25,13 @@ export default async function AutomationsPage() {
         />
       )}
     </div>
+  );
+}
+
+export default function AutomationsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AutomationsContent />
+    </Suspense>
   );
 }
