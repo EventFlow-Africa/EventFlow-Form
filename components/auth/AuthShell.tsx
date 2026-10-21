@@ -1,10 +1,7 @@
-/*
-  Split-screen layout shared by /signup and /login.
-  Place at: components/auth/AuthShell.tsx
-*/
 
+import Image from "next/image";
 import { Sparkles } from "lucide-react";
-import Logo from "@/components/Logo";
+import Logo from "@/public/images/logo.png";
 
 export default function AuthShell({
   headline,
@@ -21,7 +18,7 @@ export default function AuthShell({
     <div className="grid min-h-screen lg:grid-cols-2">
       {/* Brand panel */}
       <aside className="flex flex-col justify-between bg-[#081030] px-8 py-10 text-white sm:px-12 lg:px-[88px] lg:py-[88px]">
-        <Logo tone="light" />
+        <Image src={Logo} alt="logo" width={120}  />
 
         <div className="my-16 lg:my-0">
           <Sparkles className="size-12 text-[#2a55d4]" strokeWidth={1.5} aria-hidden />

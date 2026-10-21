@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import Logo from "./Logo";
+import Logo from "@/public/images/logo.png"
+import Image from "next/image";
 
 const LINKS = [
   { href: "/templates", label: "Templates" },
@@ -53,7 +54,7 @@ export default function Navbar() {
         className="sticky top-0 z-30 border-b border-[#e3e8f0] bg-white/90 backdrop-blur"
       >
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5">
-          <Logo />
+          <Image src={Logo} alt="logo" width={120} />
 
           {/* Desktop and tablet */}
           <motion.nav
