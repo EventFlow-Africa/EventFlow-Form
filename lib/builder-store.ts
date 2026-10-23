@@ -6,6 +6,9 @@ import type { BuilderConversation, BuilderMessage } from "./workspace-data";
 /** How many AI messages one person can send per day. */
 export const AI_DAILY_LIMIT = 40;
 
+/** How many voice-note transcriptions one person can run per day (separate from the message cap). */
+export const VOICE_DAILY_LIMIT = 20;
+
 const conversations = adminDb.collection("builder_conversations");
 
 export async function loadConversation(uid: string): Promise<BuilderConversation> {
@@ -36,4 +39,17 @@ export async function assertQuota(uid: string) {
 
 export async function recordUse(uid: string) {
   await usageRef(uid).set({ userId: uid, messages: FieldValue.increment(1) }, { merge: true });
+}
+
+/* ---------- voice notes: same daily document, separate `voice` counter ---------- */
+
+export async function assertVoiceQuota(uid: string) {
+  const snap = await usageRef(uid).get();
+  if (Number(snap.get("voice") ?? 0) >= VOICE_DAILY_LIMIT) {
+    throw new HttpError(429, "You've reached today's voice note limit. You can still type your request.");
+  }
+}
+
+export async function recordVoiceUse(uid: string) {
+  await usageRef(uid).set({ userId: uid, voice: FieldValue.increment(1) }, { merge: true });
 }

@@ -1,16 +1,49 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import PublicForm from "@/components/forms/PublicForm";
 import { getPublicForm } from "@/lib/forms-store";
+import { canEmbedFormSlug } from "@/lib/plan-guard";
 
 export const metadata: Metadata = {
   title: "Form | EventFlow Forms",
   robots: { index: false },
 };
 
+/** Shown inside an iframe on another website when the form's owner is on a plan without embedding. */
+function NotEmbeddable({ slug }: { slug: string }) {
+  return (
+    <div className="rounded-2xl bg-white p-8 text-center shadow-xl shadow-black/5 ring-1 ring-black/5 sm:p-12">
+      <h1 className="text-2xl font-semibold text-[#0b1437]">This form can&apos;t be shown here</h1>
+      <p className="mt-4 text-base text-[#5b6478]">You can still fill it in on its own page.</p>
+      <a
+        href={`/f/${slug}`}
+        target="_top"
+        rel="noopener"
+        className="mt-6 inline-flex h-11 items-center rounded-xl bg-[#14246b] px-5 text-sm font-medium text-white shadow-md transition hover:bg-[#0b1437]"
+      >
+        Open the form
+      </a>
+      <p className="mt-8 text-sm text-[#5b6478]">Powered by EventFlow Forms</p>
+    </div>
+  );
+}
+
 async function FormContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+
+  // Embedding a form on another website is a Creator-and-up feature. Browsers tell us when a page is
+  // loaded inside a frame (Sec-Fetch-Dest) and from where (Sec-Fetch-Site); page scripts can't fake these.
+  // Our own pages (same-origin) are always allowed.
+  const h = await headers();
+  const dest = h.get("sec-fetch-dest");
+  const site = h.get("sec-fetch-site");
+  const framed = dest === "iframe" || dest === "frame" || dest === "embed" || dest === "object";
+  if (framed && site !== "same-origin" && !(await canEmbedFormSlug(slug))) {
+    return <NotEmbeddable slug={slug} />;
+  }
+
   const data = await getPublicForm(slug);
   if (!data) notFound();
 

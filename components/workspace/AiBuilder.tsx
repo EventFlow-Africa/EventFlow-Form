@@ -1,19 +1,37 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ArrowUp, RotateCcw } from "lucide-react";
+import { ArrowRight, ArrowUp, Hammer, Loader2, MessageSquare, Mic, RotateCcw, Square, X } from "lucide-react";
 import { TYPE_LABEL } from "@/lib/form-types";
+import { blobToWav16k } from "@/lib/audio-wav";
 import { createFormFromDraft, resetBuilder, sendBuilderMessage } from "@/lib/workspace-client";
 import type { BuilderConversation, BuilderMessage, FormDraft } from "@/lib/workspace-data";
 
 const MAX = 2000;
+const MAX_RECORD_SECONDS = 90;
 
 const SUGGESTIONS = [
   { label: "Event registration", prompt: "Create a registration form for my next event." },
   { label: "Lead generation", prompt: "Create a lead capture form to collect enquiries from potential clients." },
   { label: "Applications", prompt: "Create an application form for people applying to join our programme." },
 ];
+
+type VoiceState = "idle" | "recording" | "transcribing";
+
+/** build = create or change the form; chat = talk it through, never touch the form. */
+type BuilderMode = "build" | "chat";
+
+const MODES: { id: BuilderMode; label: string; hint: string; Icon: typeof Hammer }[] = [
+  { id: "build", label: "Build", hint: "Create or change your form", Icon: Hammer },
+  { id: "chat", label: "Chat", hint: "Ask questions or plan, without changing your form", Icon: MessageSquare },
+];
+
+function formatTime(total: number) {
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
 
 /* ---------- a generated form, shown inside the chat ---------- */
 
@@ -85,11 +103,23 @@ export default function AiBuilder({
   const [retryText, setRetryText] = useState("");
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [openError, setOpenError] = useState<{ id: string; text: string } | null>(null);
+  const [mode, setMode] = useState<BuilderMode>("build");
+
+  // voice note
+  const [voice, setVoice] = useState<VoiceState>("idle");
+  const [seconds, setSeconds] = useState(0);
+  const [voiceError, setVoiceError] = useState("");
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const cancelledRef = useRef(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const started = messages.length > 0;
-  const canSend = input.trim().length > 0 && !busy;
+  const voiceBusy = voice !== "idle";
+  const canSend = input.trim().length > 0 && !busy && !voiceBusy;
 
   // Grow the box as the person types.
   useEffect(() => {
@@ -104,20 +134,150 @@ export default function AiBuilder({
     if (started) endRef.current?.scrollIntoView({ block: "end" });
   }, [messages, busy, error, started]);
 
+  /* ----- voice note ----- */
+
+  const releaseMic = useCallback(() => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }, []);
+
+  // If the person leaves the page mid-recording, drop it and free the microphone.
+  useEffect(() => {
+    return () => {
+      cancelledRef.current = true;
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        try {
+          recorderRef.current.stop();
+        } catch {
+          /* already stopped */
+        }
+      }
+      releaseMic();
+    };
+  }, [releaseMic]);
+
+  const transcribe = async (recorded: Blob) => {
+    setVoice("transcribing");
+    try {
+      // Convert to a small 16 kHz WAV; if the browser can't, send the original recording.
+      let upload: Blob = recorded;
+      try {
+        upload = await blobToWav16k(recorded);
+      } catch {
+        /* fall back to the raw recording */
+      }
+
+      const ext = upload.type.includes("wav") ? "wav" : upload.type.includes("mp4") ? "m4a" : "webm";
+      const body = new FormData();
+      body.append("audio", upload, `voice-note.${ext}`);
+
+      const res = await fetch("/api/builder/transcribe", { method: "POST", body });
+      const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+      if (!res.ok || !data.text) {
+        throw new Error(data.error || "Couldn't turn that recording into text. Please try again.");
+      }
+
+      // Put the words in the box so the person can check and edit before sending.
+      setInput((prev) => `${prev.trim() ? `${prev.trimEnd()} ` : ""}${data.text}`.slice(0, MAX));
+      textareaRef.current?.focus();
+    } catch (err) {
+      setVoiceError(err instanceof Error ? err.message : "Couldn't turn that recording into text.");
+    } finally {
+      setVoice("idle");
+    }
+  };
+
+  const stopRecording = () => {
+    const rec = recorderRef.current;
+    if (rec && rec.state !== "inactive") rec.stop();
+  };
+
+  const cancelRecording = () => {
+    cancelledRef.current = true;
+    stopRecording();
+  };
+
+  const startRecording = async () => {
+    if (busy || voiceBusy) return;
+    setVoiceError("");
+
+    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setVoiceError("Voice notes aren't supported in this browser. You can type your request instead.");
+      return;
+    }
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setVoiceError("We couldn't use your microphone. Allow microphone access in your browser, then try again.");
+      return;
+    }
+
+    const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) =>
+      MediaRecorder.isTypeSupported(t),
+    );
+
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      setVoiceError("Voice notes aren't supported in this browser. You can type your request instead.");
+      return;
+    }
+
+    streamRef.current = stream;
+    recorderRef.current = recorder;
+    chunksRef.current = [];
+    cancelledRef.current = false;
+
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) chunksRef.current.push(e.data);
+    };
+    recorder.onstop = () => {
+      releaseMic();
+      const blob = new Blob(chunksRef.current, { type: recorder.mimeType || mimeType || "audio/webm" });
+      chunksRef.current = [];
+      if (cancelledRef.current || blob.size === 0) {
+        setVoice("idle");
+        return;
+      }
+      void transcribe(blob);
+    };
+
+    recorder.start();
+    setSeconds(0);
+    setVoice("recording");
+    timerRef.current = setInterval(() => {
+      setSeconds((s) => {
+        if (s + 1 >= MAX_RECORD_SECONDS) stopRecording();
+        return s + 1;
+      });
+    }, 1000);
+  };
+
+  /* ----- chat ----- */
+
   const send = async (raw: string, alreadyShown = false) => {
     const message = raw.trim();
-    if (!message || busy) return;
+    if (!message || busy || voiceBusy) return;
 
     if (!alreadyShown) {
       setMessages((m) => [...m, { id: crypto.randomUUID(), role: "user", text: message }]);
     }
     setInput("");
     setError("");
+    setVoiceError("");
     setRetryText("");
     setBusy(true);
 
     try {
-      const { conversationId: cid, reply } = await sendBuilderMessage({ conversationId, message });
+      const { conversationId: cid, reply } = await sendBuilderMessage({ conversationId, message, mode });
       setConversationId(cid);
       setMessages((m) => [...m, reply]);
     } catch (err) {
@@ -142,14 +302,17 @@ export default function AiBuilder({
   };
 
   const startOver = async () => {
+    if (busy || voiceBusy) return;
     if (!window.confirm("Start a new conversation? This one will be cleared. Forms you've already created stay as they are.")) return;
     setError("");
+    setVoiceError("");
     try {
       await resetBuilder();
       setMessages([]);
       setConversationId(undefined);
       setRetryText("");
       setOpenError(null);
+      setInput("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't start a new conversation.");
     }
@@ -170,6 +333,32 @@ export default function AiBuilder({
       }}
       className="rounded-2xl border border-[#e3e8f0] bg-white p-4 shadow-sm focus-within:border-[#14246b] focus-within:ring-2 focus-within:ring-[#14246b]/10 sm:p-5"
     >
+      <div
+        role="radiogroup"
+        aria-label="Mode"
+        className="mb-3 inline-flex rounded-xl bg-[#edf1f8] p-1"
+      >
+        {MODES.map(({ id, label, hint, Icon }) => {
+          const active = mode === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              title={hint}
+              disabled={busy || voiceBusy}
+              onClick={() => setMode(id)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed ${
+                active ? "bg-white text-[#14246b] shadow-sm" : "text-[#5b6478] hover:text-[#0b1437]"
+              }`}
+            >
+              <Icon className="size-4" aria-hidden /> {label}
+            </button>
+          );
+        })}
+      </div>
+
       <label htmlFor="builder-input" className="sr-only">
         Describe the form you need
       </label>
@@ -180,28 +369,116 @@ export default function AiBuilder({
         onChange={(e) => setInput(e.target.value.slice(0, MAX))}
         onKeyDown={onKeyDown}
         rows={started ? 2 : 4}
-        placeholder={started ? "Ask for changes…" : "Create a registration form for my next event…"}
+        placeholder={
+          mode === "chat"
+            ? "Ask a question or talk through your idea…"
+            : started
+              ? "Ask for changes…"
+              : "Create a registration form for my next event…"
+        }
         className="block w-full resize-none bg-transparent text-lg text-[#0b1437] outline-none placeholder:text-[#8a93a6]"
       />
+
+      {voiceError && (
+        <p role="alert" className="mt-2 text-sm text-red-600">
+          {voiceError}
+        </p>
+      )}
+
       <div className="mt-3 flex items-center justify-between gap-4">
-        <p className="text-sm text-[#5b6478]">
-          Your conversation is saved in your account
-          {input.length > MAX - 200 && (
-            <span className="ml-2 text-amber-700">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+          {/* "New conversation" lives next to the composer so it is always in reach,
+              however long the thread gets. */}
+          {started && voice === "idle" && (
+            <button
+              type="button"
+              onClick={startOver}
+              disabled={busy}
+              className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-[#5b6478] transition hover:bg-[#edf1f8] hover:text-[#0b1437] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RotateCcw className="size-4" aria-hidden /> New conversation
+            </button>
+          )}
+
+          {voice === "recording" && (
+            <p className="flex items-center gap-2 text-sm font-medium text-[#0b1437]" aria-live="polite">
+              <span className="relative flex size-2.5" aria-hidden>
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-red-500 opacity-60" />
+                <span className="relative inline-flex size-2.5 rounded-full bg-red-500" />
+              </span>
+              Recording {formatTime(seconds)}
+              <span className="font-normal text-[#5b6478]">/ {formatTime(MAX_RECORD_SECONDS)}</span>
+            </p>
+          )}
+
+          {voice === "transcribing" && (
+            <p className="flex items-center gap-2 text-sm text-[#5b6478]" aria-live="polite">
+              <Loader2 className="size-4 animate-spin" aria-hidden /> Turning your voice note into text…
+            </p>
+          )}
+
+          {voice === "idle" && (
+            <p className={`text-sm text-[#5b6478] ${started ? "hidden sm:block" : ""}`}>
+              Your conversation is saved in your account
+              {input.length > MAX - 200 && (
+                <span className="ml-2 text-amber-700">
+                  {input.length}/{MAX}
+                </span>
+              )}
+            </p>
+          )}
+          {started && voice === "idle" && input.length > MAX - 200 && (
+            <span className="text-sm text-amber-700 sm:hidden">
               {input.length}/{MAX}
             </span>
           )}
-        </p>
-        <button
-          type="submit"
-          disabled={!canSend}
-          aria-label="Send message"
-          className={`grid size-11 shrink-0 place-items-center rounded-xl text-white transition ${
-            canSend ? "bg-[#14246b] shadow-md hover:bg-[#0b1437]" : "cursor-not-allowed bg-[#8793b0]"
-          }`}
-        >
-          <ArrowUp className="size-5" />
-        </button>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {voice === "recording" ? (
+            <>
+              <button
+                type="button"
+                onClick={cancelRecording}
+                aria-label="Cancel voice note"
+                className="grid size-11 place-items-center rounded-xl border border-[#e3e8f0] text-[#5b6478] transition hover:bg-[#edf1f8] hover:text-[#0b1437]"
+              >
+                <X className="size-5" />
+              </button>
+              <button
+                type="button"
+                onClick={stopRecording}
+                aria-label="Stop recording and add to message"
+                className="grid size-11 place-items-center rounded-xl bg-red-600 text-white shadow-md transition hover:bg-red-700"
+              >
+                <Square className="size-4 fill-current" />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={startRecording}
+                disabled={busy || voice === "transcribing"}
+                aria-label="Record a voice note"
+                title="Record a voice note"
+                className="grid size-11 place-items-center rounded-xl border border-[#e3e8f0] text-[#14246b] transition hover:bg-[#edf1f8] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {voice === "transcribing" ? <Loader2 className="size-5 animate-spin" /> : <Mic className="size-5" />}
+              </button>
+              <button
+                type="submit"
+                disabled={!canSend}
+                aria-label="Send message"
+                className={`grid size-11 shrink-0 place-items-center rounded-xl text-white transition ${
+                  canSend ? "bg-[#14246b] shadow-md hover:bg-[#0b1437]" : "cursor-not-allowed bg-[#8793b0]"
+                }`}
+              >
+                <ArrowUp className="size-5" />
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </form>
   );
@@ -214,68 +491,57 @@ export default function AiBuilder({
             Hi {firstName}. What are we collecting today?
           </h2>
           <p className="mt-6 text-lg text-[#5b6478]">
-            Tell me what you need to collect and who you&apos;re collecting it from. I&apos;ll help you build the form.
+            Tell me what you need to collect and who you&apos;re collecting it from. Type it, or tap the microphone and
+            say it. I&apos;ll help you build the form.
           </p>
         </>
       )}
 
       {started && (
-        <>
-          <div className="mb-6 flex justify-end">
-            <button
-              type="button"
-              onClick={startOver}
-              className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-[#5b6478] transition hover:bg-white hover:text-[#0b1437]"
-            >
-              <RotateCcw className="size-4" aria-hidden /> New conversation
-            </button>
-          </div>
-
-          <ol className="space-y-6" aria-label="Conversation">
-            {messages.map((m) => (
-              <li key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
-                {m.role === "user" ? (
-                  <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-[#14246b] px-5 py-3.5 text-base text-white">
-                    {m.text}
-                  </p>
-                ) : (
-                  <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-white px-5 py-4 shadow-sm">
-                    <p className="whitespace-pre-wrap text-base leading-relaxed text-[#0b1437]">{m.text}</p>
-                    {m.draft && (
-                      <DraftCard
-                        draft={m.draft}
-                        opening={openingId === m.id}
-                        error={openError?.id === m.id ? openError.text : undefined}
-                        onOpen={() => openDraft(m)}
-                      />
-                    )}
-                  </div>
-                )}
-              </li>
-            ))}
-
-            {busy && (
-              <li aria-live="polite">
-                <p className="inline-block rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-white px-5 py-3.5 text-base text-[#5b6478] shadow-sm">
-                  Working on your form…
+        <ol className="space-y-6" aria-label="Conversation">
+          {messages.map((m) => (
+            <li key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
+              {m.role === "user" ? (
+                <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-[#14246b] px-5 py-3.5 text-base text-white">
+                  {m.text}
                 </p>
-              </li>
-            )}
-
-            {error && (
-              <li>
-                <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-                  {error}
-                  {retryText && (
-                    <button type="button" onClick={() => send(retryText, true)} className="ml-3 font-semibold underline">
-                      Try again
-                    </button>
+              ) : (
+                <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-white px-5 py-4 shadow-sm">
+                  <p className="whitespace-pre-wrap text-base leading-relaxed text-[#0b1437]">{m.text}</p>
+                  {m.draft && (
+                    <DraftCard
+                      draft={m.draft}
+                      opening={openingId === m.id}
+                      error={openError?.id === m.id ? openError.text : undefined}
+                      onOpen={() => openDraft(m)}
+                    />
                   )}
                 </div>
-              </li>
-            )}
-          </ol>
-        </>
+              )}
+            </li>
+          ))}
+
+          {busy && (
+            <li aria-live="polite">
+              <p className="inline-block rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-white px-5 py-3.5 text-base text-[#5b6478] shadow-sm">
+                {mode === "chat" ? "Thinking…" : "Working on your form…"}
+              </p>
+            </li>
+          )}
+
+          {error && (
+            <li>
+              <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                {error}
+                {retryText && (
+                  <button type="button" onClick={() => send(retryText, true)} className="ml-3 font-semibold underline">
+                    Try again
+                  </button>
+                )}
+              </div>
+            </li>
+          )}
+        </ol>
       )}
 
       {!started && error && (

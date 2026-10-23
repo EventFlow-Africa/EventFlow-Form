@@ -2,9 +2,12 @@ import { NextResponse } from "next/server";
 import { importForm } from "@/lib/ai-import";
 import { authorize, failure } from "@/lib/api-auth";
 import { assertQuota, recordUse } from "@/lib/builder-store";
+import { textFromFormLink } from "@/lib/import-link";
+import { checkLinkImportLimit } from "@/lib/rate-limit";
 
 const MAX_FILE = 4 * 1024 * 1024;
 const MAX_TEXT = 20_000;
+const MAX_LINK = 2000;
 
 /** Check what the file really is, whatever it's called. */
 function sniff(b: Uint8Array): string | null {
@@ -35,6 +38,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
+  // A link to a public form on another platform (Google Forms, Zoho Forms, Jotform and so on).
+  const rawLink = body.get("url");
+  const link = typeof rawLink === "string" ? rawLink.trim() : "";
+  if (link.length > MAX_LINK) {
+    return NextResponse.json({ error: "That link is too long." }, { status: 400 });
+  }
+
   const rawText = body.get("text");
   const text = typeof rawText === "string" ? rawText.trim() : "";
   if (text.length > MAX_TEXT) {
@@ -43,7 +53,7 @@ export async function POST(request: Request) {
 
   let file: { mimeType: string; data: string } | undefined;
   const upload = body.get("file");
-  if (upload instanceof File && upload.size > 0) {
+  if (!link && upload instanceof File && upload.size > 0) {
     if (upload.size > MAX_FILE) {
       return NextResponse.json({ error: "That file is too large. The limit is 4 MB." }, { status: 413 });
     }
@@ -55,13 +65,29 @@ export async function POST(request: Request) {
     file = { mimeType, data: Buffer.from(bytes).toString("base64") };
   }
 
-  if (!file && !text) {
-    return NextResponse.json({ error: "Upload a file or paste the questions first." }, { status: 400 });
+  if (!link && !file && !text) {
+    return NextResponse.json({ error: "Paste a link, upload a file or paste the questions first." }, { status: 400 });
   }
 
   try {
     await assertQuota(auth.userId);
-    const result = await importForm({ text: text || undefined, file });
+
+    let content: { text?: string; file?: { mimeType: string; data: string } } = { text: text || undefined, file };
+
+    if (link) {
+      const retryAfter = await checkLinkImportLimit(auth.userId);
+      if (retryAfter > 0) {
+        return NextResponse.json(
+          { error: "You're importing too quickly. Please wait a few minutes and try again." },
+          { status: 429, headers: { "Retry-After": String(retryAfter) } },
+        );
+      }
+      // Opens the public form page (safely, only on listed platforms) and turns it into text for the AI.
+      const page = await textFromFormLink(link);
+      content = { text: page.text };
+    }
+
+    const result = await importForm(content);
     await recordUse(auth.userId);
     return NextResponse.json(result);
   } catch (err) {

@@ -38,11 +38,11 @@ export default function Sidebar({
     >
       {/* Header */}
       <div
-        className={`flex pt-6 ${
+        className={`flex ${
           collapsed ? "flex-col items-center gap-4 px-3" : "items-center justify-between px-5"
         }`}
       >
-        <Logo tone="light" compact={collapsed} href="/dashboard" />
+        <Logo tone="light" size="2xl" compact={collapsed} href="/dashboard" />
 
         {onClose ? (
           <button

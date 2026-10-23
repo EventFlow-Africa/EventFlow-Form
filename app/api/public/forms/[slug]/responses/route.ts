@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { HttpError, saveResponse } from "@/lib/forms-store";
+import { checkSubmitLimits } from "@/lib/rate-limit";
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   // Only our own pages can send responses (this also covers forms embedded on other sites, which load from us).
@@ -31,6 +32,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   }
 
   const { slug } = await params;
+
+  // Too many submissions from one visitor in a short time (spam, or someone filling in other people's emails).
+  const retryAfter = await checkSubmitLimits(request, slug);
+  if (retryAfter > 0) {
+    return NextResponse.json(
+      { error: "You're sending responses too quickly. Please wait a few minutes and try again." },
+      { status: 429, headers: { "Retry-After": String(retryAfter) } },
+    );
+  }
+
   try {
     await saveResponse(slug, body.answers);
     return NextResponse.json({ ok: true });

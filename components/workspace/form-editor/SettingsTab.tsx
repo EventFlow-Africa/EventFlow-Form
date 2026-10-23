@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Code2, Copy, Download, ExternalLink, Share2, Trash2 } from "lucide-react";
+import { Code2, Copy, Download, Trash2 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { exportFormResponses } from "@/lib/csv";
 import type { FormDoc, FormResponse } from "@/lib/form-types";
@@ -9,6 +9,7 @@ import type { Capabilities } from "@/lib/plans";
 import { deleteAllResponses, updateFormSlug } from "@/lib/workspace-client";
 import AfterSubmitFields from "./AfterSubmitFields";
 import { SelectBox, TextArea, TextInput, UpgradeNote, buttonOutline, buttonPrimary } from "./controls";
+import ShareLinkCard from "./ShareLinkCard";
 
 type Props = {
   form: FormDoc;
@@ -87,18 +88,6 @@ export default function SettingsTab({
     } finally {
       setSlugBusy(false);
     }
-  };
-
-  const share = async () => {
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share({ title: form.title, url: form.publicUrl });
-        return;
-      } catch {
-        /* cancelled: fall through to copying */
-      }
-    }
-    copy(form.publicUrl, "Link copied.");
   };
 
   const embedCode = `<iframe src="${form.publicUrl}" width="100%" height="700" style="border:0;" title="${(form.title || "Form").replace(/"/g, "&quot;")}" loading="lazy"></iframe>`;
@@ -195,41 +184,22 @@ export default function SettingsTab({
         />
       </Section>
 
-      <Section title="Sharing" description={live ? "Share this link anywhere." : "Publish the form to make this link work."}>
-        <div className="flex gap-3">
-          <label className="sr-only" htmlFor="share-link">
-            Form link
-          </label>
-          <input
-            id="share-link"
-            readOnly
-            value={form.publicUrl}
-            onFocus={(e) => e.currentTarget.select()}
-            className="h-12 w-full min-w-0 flex-1 rounded-xl border border-[#e3e8f0] bg-white px-4 font-mono text-[13px] text-[#0b1437] shadow-sm outline-none"
-          />
-          <button type="button" onClick={() => copy(form.publicUrl, "Link copied.")} className={`${buttonOutline} h-12 shrink-0`}>
-            <Copy className="size-4" aria-hidden /> Copy link
-          </button>
-        </div>
+      <Section
+        title="Sharing"
+        description={live ? "Share this link or QR code anywhere. It works on every plan." : "Publish the form to make the link and QR code work."}
+      >
+        <ShareLinkCard form={form} />
 
-        <div className="flex flex-wrap gap-3">
-          {live ? (
-            <a href={form.publicUrl} target="_blank" rel="noopener noreferrer" className={buttonOutline}>
-              <ExternalLink className="size-4" aria-hidden /> Open live form
-            </a>
-          ) : (
-            <button type="button" disabled className={buttonOutline}>
-              <ExternalLink className="size-4" aria-hidden /> Open live form
-            </button>
-          )}
-          <button type="button" onClick={share} disabled={!live} className={buttonOutline}>
-            <Share2 className="size-4" aria-hidden /> Share form
-          </button>
+        <div>
           <button type="button" onClick={() => setEmbedOpen(true)} disabled={!live || !caps.embed} className={buttonOutline}>
             <Code2 className="size-4" aria-hidden /> Embed form
           </button>
+          {!caps.embed && (
+            <div className="mt-3">
+              <UpgradeNote plan="Creator" />
+            </div>
+          )}
         </div>
-        {!caps.embed && <UpgradeNote plan="Creator" />}
       </Section>
 
       <Section title="Responses" description={`${responses.length} ${responses.length === 1 ? "response" : "responses"} collected.`}>

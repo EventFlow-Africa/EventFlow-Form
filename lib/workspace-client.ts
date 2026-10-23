@@ -158,8 +158,16 @@ export async function leaveWorkspace(): Promise<void> {
 export async function sendBuilderMessage(input: {
   conversationId?: string;
   message: string;
+  mode?: "build" | "chat";
 }): Promise<{ conversationId: string; reply: BuilderMessage }> {
-  return request("/api/builder", "POST", { message: input.message });
+  const res = await fetch("/api/builder", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...input, mode: input.mode ?? "build" }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || "Something went wrong. Please try again.");
+  return data as { conversationId: string; reply: BuilderMessage };
 }
 
 export async function createFormFromDraft(input: {
@@ -178,15 +186,29 @@ export async function resetBuilder(): Promise<void> {
 export async function importFormFromSource(input: {
   file?: File;
   text?: string;
+  /** Link to a public form on another platform (Google Forms, Zoho Forms, Jotform and so on). */
+  url?: string;
 }): Promise<{ draft: FormDraft; notes: string[] }> {
   const body = new FormData();
   if (input.file) body.append("file", input.file);
   if (input.text) body.append("text", input.text);
+  if (input.url) body.append("url", input.url);
 
   const res = await fetch("/api/forms/import", { method: "POST", body });
   const data = (await res.json().catch(() => null)) as { draft?: FormDraft; notes?: string[]; error?: string } | null;
   if (!res.ok || !data?.draft) throw new Error(data?.error ?? "Couldn't import that form. Please try again.");
   return { draft: data.draft, notes: data.notes ?? [] };
+}
+
+/**
+ * Import a form the person picked from their Google account. The access token is used once on the server
+ * to read that one form, and is not stored.
+ */
+export async function importFromGoogleForms(input: {
+  accessToken: string;
+  fileId: string;
+}): Promise<{ draft: FormDraft; notes: string[] }> {
+  return request("/api/forms/import/google", "POST", input);
 }
 
 /** Upload a design image (already shrunk by prepareMedia). Returns where it's shown from. */

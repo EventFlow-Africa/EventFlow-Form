@@ -1,40 +1,78 @@
+"use client";
+
+import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
+import { BRAND, type LogoAsset } from "@/lib/brand";
 
 /**
- * tone="light" is for dark backgrounds (auth screens, workspace sidebar).
- * compact shows only the icon (collapsed sidebar).
+ * The logo's HEIGHT in each size. The width follows the picture's own shape, so it never stretches.
+ * Change a value here to resize that size everywhere in the app.
+ *   h-6 = 24px   h-8 = 32px   h-10 = 40px   h-12 = 48px   h-14 = 56px   h-20 = 80px
  */
+const HEIGHT = {
+  xs: "h-4",
+  sm: "h-6",
+  md: "h-10",
+  lg: "h-12",
+  xl: "h-16",
+  "2xl": "h-20",
+  "3xl": "h-24",
+  "4xl": "h-32",
+} as const;
+
+export type LogoSize = keyof typeof HEIGHT;
+
 export default function Logo({
   className = "",
   tone = "dark",
   compact = false,
   href = "/",
+  size = "md",
+  heightClass,
+  priority = false,
 }: {
   className?: string;
   tone?: "dark" | "light";
   compact?: boolean;
-  href?: string;
+  href?: string | null;
+  size?: LogoSize;
+  heightClass?: string;
+  priority?: boolean;
 }) {
-  const light = tone === "light";
+  const [failed, setFailed] = useState(false);
+  const onDark = tone === "light";
+
+  const asset: LogoAsset = compact
+    ? onDark
+      ? BRAND.logos.iconOnDark
+      : BRAND.logos.iconOnLight
+    : onDark
+      ? BRAND.logos.onDark
+      : BRAND.logos.onLight;
+
+  // If a file is missing, show the plain name instead of a broken picture.
+  const content = failed ? (
+    <span className={`font-dela text-[15px] ${onDark ? "text-white" : "text-[#0b1437]"}`}>
+      {compact ? BRAND.name.charAt(0) : BRAND.name}
+    </span>
+  ) : (
+    <Image
+      src={asset.src}
+      alt={href === null ? BRAND.name : ""}
+      width={asset.width}
+      height={asset.height}
+      priority={priority}
+      onError={() => setFailed(true)}
+      className={`${heightClass ?? HEIGHT[size]} w-auto object-contain object-left`}
+    />
+  );
+
+  if (href === null) return <span className={`inline-flex min-w-0 items-center ${className}`}>{content}</span>;
+
   return (
-    <Link href={href} className={`flex items-center gap-2.5 ${className}`} aria-label="EventFlow Forms home">
-      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[#2a55d4] to-[#14246b]">
-        <span className="flex flex-col gap-[3px]">
-          <span className="block h-[2px] w-3.5 rounded bg-white" />
-          <span className="block h-[2px] w-2.5 rounded bg-white" />
-          <span className="block h-[2px] w-3.5 rounded bg-white" />
-        </span>
-      </span>
-      {!compact && (
-        <span className="leading-none">
-          <span className={`font-dela block text-[15px] ${light ? "text-white" : "text-[#0b1437]"}`}>
-            EventFlow
-          </span>
-          <span className={`mt-0.5 block text-[10px] ${light ? "text-white/60" : "text-[#5b6478]"}`}>
-            Forms
-          </span>
-        </span>
-      )}
+    <Link href={href} aria-label={`${BRAND.name} home`} className={`inline-flex min-w-0 items-center ${className}`}>
+      {content}
     </Link>
   );
 }

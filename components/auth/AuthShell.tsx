@@ -1,7 +1,6 @@
-
-import Image from "next/image";
 import { Sparkles } from "lucide-react";
-import Logo from "@/public/images/logo.png";
+import Logo from "@/components/Logo";
+import { url } from "inspector";
 
 export default function AuthShell({
   headline,
@@ -17,21 +16,9 @@ export default function AuthShell({
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       {/* Brand panel */}
-      <aside className="flex flex-col justify-between bg-[#081030] px-8 py-10 text-white sm:px-12 lg:px-[88px] lg:py-[88px]">
-        <Image src={Logo} alt="logo" width={120}  />
-
-        <div className="my-16 lg:my-0">
-          <Sparkles className="size-12 text-[#2a55d4]" strokeWidth={1.5} aria-hidden />
-          <p className="font-dela mt-6 max-w-xl text-4xl font-normal leading-[1.15] sm:text-5xl lg:text-6xl">
-            {headline}
-          </p>
-          <p className="mt-10 max-w-md text-lg leading-relaxed text-white/80">{blurb}</p>
-        </div>
-
-        <p className="text-sm text-white/80">{footnote}</p>
+      <aside className="flex flex-col justify-between bg-[#081030] px-8 py-10 text-white sm:px-12 lg:px-[88px] lg:py-[88px] bg-[url('/images/auth.png')] bg-contain bg-no-repeat bg-top">
+        {/* <Logo tone="light" size="3xl" /> */}
       </aside>
-
-      {/* Form panel */}
       <main className="flex items-center bg-white">
         <div className="mx-auto w-full max-w-[33rem] px-6 py-14 sm:py-16">{children}</div>
       </main>

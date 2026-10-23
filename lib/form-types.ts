@@ -154,16 +154,14 @@ export const FIELD_GROUPS: { title: string; types: FieldType[] }[] = [
 
 /** A question can be switched to another type in the same group. */
 const SAME_KIND: FieldType[][] = [
-  ["text", "textarea", "email", "tel", "number", "url"],
-  ["name"],
-  ["address"],
+  ["text", "textarea", "email", "tel", "number", "url", "name", "address"],
   ["single", "multiple", "dropdown", "yesno"],
   ["date"],
   ["heading"],
 ];
 export const kindGroup = (t: FieldType) => SAME_KIND.find((g) => g.includes(t)) ?? [t];
 export const hasOptions = (t: FieldType) => t === "single" || t === "multiple" || t === "dropdown";
-export const takesPlaceholder = (t: FieldType) => kindGroup(t)[0] === "text";
+export const takesPlaceholder = (t: FieldType) => ["text", "textarea", "email", "tel", "number", "url"].includes(t);
 export const optionsFor = (f: FormField) =>
   f.type === "yesno" ? ["Yes", "No"] : f.options.map((o) => o.trim()).filter(Boolean);
 
@@ -178,6 +176,24 @@ export function newField(type: FieldType): FormField {
     options: hasOptions(type) ? ["Option 1", "Option 2"] : [],
     parts: [...(DEFAULT_PARTS[type] ?? [])],
   };
+}
+
+/**
+ * What to change on a question when its type is switched in the editor.
+ * Name and Address get their default parts; going back to a plain type clears them;
+ * and a label that was still the old type's default (for example "Short answer") follows the new type.
+ */
+export function convertFieldType(f: FormField, type: FieldType): Partial<FormField> {
+  const patch: Partial<FormField> = { type };
+  if (hasOptions(type) && f.options.filter((o) => o.trim()).length < 2) patch.options = ["Option 1", "Option 2"];
+  if (isComposite(type)) {
+    patch.parts = f.type === type ? f.parts : [...(DEFAULT_PARTS[type] ?? [])];
+    patch.placeholder = "";
+  } else if (f.parts.length) {
+    patch.parts = [];
+  }
+  if (f.label.trim() === DEFAULT_LABEL[f.type]) patch.label = DEFAULT_LABEL[type];
+  return patch;
 }
 
 /* ---------- design ---------- */

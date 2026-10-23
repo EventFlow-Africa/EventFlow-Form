@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "That message is too long." }, { status: 413 });
   }
 
-  let body: { message?: unknown };
+  let body: { message?: unknown; mode?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -22,13 +22,15 @@ export async function POST(request: Request) {
   if (!message || message.length > 2000) {
     return NextResponse.json({ error: "Write a message between 1 and 2,000 characters." }, { status: 400 });
   }
+  // Anything other than "chat" is treated as "build" (the default).
+  const mode = body.mode === "chat" ? "chat" : "build";
 
   try {
     await assertQuota(auth.userId);
 
     const conversation = await loadConversation(auth.userId);
     const lastDraft = [...conversation.messages].reverse().find((m) => m.draft)?.draft;
-    const { text, draft } = await askBuilder({ history: conversation.messages, draft: lastDraft, message });
+    const { text, draft } = await askBuilder({ history: conversation.messages, draft: lastDraft, message, mode });
 
     const userMessage: BuilderMessage = { id: crypto.randomUUID(), role: "user", text: message };
     const reply: BuilderMessage = { id: crypto.randomUUID(), role: "assistant", text, ...(draft ? { draft } : {}) };

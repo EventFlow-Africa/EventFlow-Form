@@ -1,0 +1,94 @@
+import { createHash } from "node:crypto";
+import { Timestamp } from "firebase-admin/firestore";
+import { adminDb } from "./firebase-admin";
+
+/**
+ * Small fixed-window rate limiter that uses Firestore, so it needs no extra service.
+ * Documents live in `rate_limits/{sha256(key)}`. Raw IP addresses are never stored.
+ *
+ * Optional clean-up: in the Firebase console, add a TTL policy on collection `rate_limits`,
+ * field `expiresAt`, so old counters are deleted automatically.
+ */
+const col = adminDb.collection("rate_limits");
+
+/** Best guess at the visitor's IP. Assumes a host (such as Vercel) that sets these headers itself. */
+export function clientIp(request: Request): string {
+  const real = request.headers.get("x-real-ip")?.trim();
+  if (real) return real;
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || "unknown";
+}
+
+type Result = { ok: true } | { ok: false; retryAfter: number };
+
+async function hit(key: string, limit: number, windowSec: number): Promise<Result> {
+  const ref = col.doc(createHash("sha256").update(key).digest("hex"));
+  const now = Date.now();
+
+  return adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const start = snap.exists ? Number(snap.get("windowStart") ?? 0) : 0;
+    const count = snap.exists ? Number(snap.get("count") ?? 0) : 0;
+
+    // New visitor, or the old window has ended: start a fresh one.
+    if (!snap.exists || now - start >= windowSec * 1000) {
+      tx.set(ref, {
+        windowStart: now,
+        count: 1,
+        expiresAt: Timestamp.fromMillis(now + windowSec * 1000 + 60 * 60 * 1000),
+      });
+      return { ok: true } as const;
+    }
+
+    if (count >= limit) {
+      return { ok: false, retryAfter: Math.max(1, Math.ceil((start + windowSec * 1000 - now) / 1000)) } as const;
+    }
+
+    tx.update(ref, { count: count + 1 });
+    return { ok: true } as const;
+  });
+}
+
+/**
+ * Limits for the public "submit a response" route.
+ *  - per visitor per form: 10 submissions in 10 minutes
+ *  - per visitor across all forms: 30 submissions in 10 minutes
+ * These are deliberately generous: many people on mobile networks share one IP address, and an
+ * event sign-up page can get a burst of real visitors at once.
+ *
+ * Returns 0 when the request may go ahead, or the number of seconds to wait.
+ * If the limiter itself fails (for example Firestore is briefly unavailable) it lets the
+ * request through, because blocking real registrations is worse than missing one spam message.
+ */
+export async function checkSubmitLimits(request: Request, slug: string): Promise<number> {
+  const ip = clientIp(request);
+  if (ip === "unknown") return 0; // can't tell visitors apart, so don't punish everyone together
+
+  try {
+    const perForm = await hit(`submit:form:${slug}:${ip}`, 10, 600);
+    if (!perForm.ok) return perForm.retryAfter;
+
+    const overall = await hit(`submit:all:${ip}`, 30, 600);
+    if (!overall.ok) return overall.retryAfter;
+
+    return 0;
+  } catch (err) {
+    console.error("[rate-limit] check failed, allowing request:", err);
+    return 0;
+  }
+}
+
+/**
+ * Importing a form from a link makes our server open another website for the person,
+ * so cap it: 10 link imports per person in 10 minutes.
+ * Returns 0 when allowed, or the number of seconds to wait. Fails open like checkSubmitLimits.
+ */
+export async function checkLinkImportLimit(userId: string): Promise<number> {
+  try {
+    const r = await hit(`import-link:${userId}`, 10, 600);
+    return r.ok ? 0 : r.retryAfter;
+  } catch (err) {
+    console.error("[rate-limit] link import check failed, allowing request:", err);
+    return 0;
+  }
+}

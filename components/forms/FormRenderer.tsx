@@ -26,6 +26,7 @@ import {
   type FormField,
 } from "@/lib/form-types";
 import { ICONS } from "./field-icons";
+import Logo from "@/components/Logo";
 
 type Props = {
   form: FormDoc;
@@ -498,25 +499,13 @@ export default function FormRenderer({ form, preview = false, branding = true, o
         )}
 
         <div className="p-6 sm:p-10">
-          {(showBrand || logo) && (
+                    {(showBrand || logo) && (
             <div className="mb-8">
               {logo ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={logo} alt="" className="h-10 w-auto" />
               ) : (
-                <div className="flex items-center gap-2.5">
-                  <span className="grid size-9 place-items-center rounded-lg bg-gradient-to-br from-[#2a55d4] to-[#14246b]">
-                    <span className="flex flex-col gap-[3px]" aria-hidden>
-                      <span className="block h-[2px] w-4 rounded bg-white" />
-                      <span className="block h-[2px] w-3 rounded bg-white" />
-                      <span className="block h-[2px] w-4 rounded bg-white" />
-                    </span>
-                  </span>
-                  <span className="leading-none">
-                    <span className="block text-sm font-semibold text-[#0b1437]">EventFlow</span>
-                    <span className="mt-0.5 block text-[11px] text-[#5b6478]">Forms</span>
-                  </span>
-                </div>
+                <Logo tone="dark" href={null} size="md" />
               )}
             </div>
           )}

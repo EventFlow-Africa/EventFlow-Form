@@ -2,10 +2,11 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, FileText, Upload, X } from "lucide-react";
+import { ArrowRight, FileText, Link2, Upload, X } from "lucide-react";
 import { TYPE_LABEL } from "@/lib/form-types";
 import { createFormFromDraft, importFormFromSource } from "@/lib/workspace-client";
 import type { FormDraft } from "@/lib/workspace-data";
+import GoogleFormsImport from "./GoogleFormsImport";
 
 const ACCEPT = ["image/png", "image/jpeg", "image/webp", "application/pdf"];
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -22,6 +23,7 @@ export default function ImportForm() {
 
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
+  const [link, setLink] = useState("");
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -47,13 +49,19 @@ export default function ImportForm() {
 
   const run = async () => {
     setError("");
-    if (!file && !text.trim()) {
-      setError("Upload a file or paste the questions first.");
+    const url = link.trim();
+    if (!url && !file && !text.trim()) {
+      setError("Paste a link, upload a file or paste the questions first.");
+      return;
+    }
+    if (url && !/^https:\/\//i.test(url)) {
+      setError("Paste the full link to your form, starting with https://");
       return;
     }
     setBusy(true);
     try {
-      const r = await importFormFromSource({ file: file ?? undefined, text: text.trim() || undefined });
+      // A link is used on its own. Otherwise the file and/or pasted text.
+      const r = await importFormFromSource(url ? { url } : { file: file ?? undefined, text: text.trim() || undefined });
       setResult(r);
       setTitle(r.draft.title);
     } catch (err) {
@@ -103,6 +111,47 @@ export default function ImportForm() {
 
       {!result ? (
         <div className="mt-10">
+          {/* Google Forms: sign in and pick a form */}
+          <GoogleFormsImport
+            disabled={busy}
+            onImported={(r) => {
+              setError("");
+              setResult(r);
+              setTitle(r.draft.title);
+            }}
+            onError={setError}
+          />
+
+          {/* Link */}
+          <div>
+            <label htmlFor="import-link" className="mb-2 block text-base font-medium text-[#0b1437]">
+              Paste a link to your form
+            </label>
+            <div className="relative">
+              <Link2
+                className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-[#8a93a6]"
+                aria-hidden
+              />
+              <input
+                id="import-link"
+                type="url"
+                inputMode="url"
+                value={link}
+                onChange={(e) => {
+                  setLink(e.target.value.slice(0, 2000));
+                  setError("");
+                }}
+                placeholder="https://forms.gle/…"
+                className={`${fieldCls} h-12 pl-12`}
+              />
+            </div>
+            <p className="mt-2 text-sm text-[#5b6478]">
+              Works with public forms from Google Forms, Zoho Forms and Jotform, and some others. Anyone with the link must be
+              able to open the form. For other platforms, such as Cognito Forms, upload a screenshot or PDF below.
+            </p>
+          </div>
+          <p className="my-8 text-center text-sm text-[#5b6478]">or</p>
+
           {/* Upload */}
           <input
             ref={inputRef}
@@ -218,7 +267,7 @@ export default function ImportForm() {
             </div>
           </div>
           <p className="mt-4 text-sm text-[#5b6478]">
-            Your file or text is sent to Google&apos;s Gemini AI to read the questions. EventFlow doesn&apos;t keep the file.
+            Your file, your text, or the public page at your link is sent to Google&apos;s Gemini AI to read the questions. EventFlow doesn&apos;t keep it. Forms imported by signing in to Google are read directly and don&apos;t use AI.
           </p>
         </div>
       ) : (

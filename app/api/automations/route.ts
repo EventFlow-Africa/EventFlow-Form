@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authorize, failure } from "@/lib/api-auth";
 import { saveSequenceFor } from "@/lib/automations-store";
+import { requireAutomations } from "@/lib/plan-guard";
 
 export async function PUT(request: Request) {
   const auth = await authorize(request, "admin");
@@ -18,6 +19,7 @@ export async function PUT(request: Request) {
   }
 
   try {
+    await requireAutomations(auth.workspaceId); // Creator and up
     await saveSequenceFor(auth.workspaceId, body);
     return NextResponse.json({ ok: true });
   } catch (err) {

@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import type { TField, Template } from "@/lib/templates";
+import Logo from "@/components/Logo";
 
 export type Value = string | string[];
 
@@ -206,17 +207,8 @@ export function FormHeader({ t, compact }: { t: Template; compact?: boolean }) {
       )}
       <div className={`${t.theme.header} ${compact ? "px-3.5 py-3" : "px-8 py-9"}`}>
         {t.showLogo && (
-          <div className={`flex items-center gap-1.5 ${compact ? "mb-2" : "mb-4"}`}>
-            <span className={`grid place-items-center rounded-md bg-[#14246b] ${compact ? "size-4" : "size-7"}`}>
-              <span className="flex flex-col gap-[2px]">
-                <span className={`block rounded bg-white ${compact ? "h-[1px] w-2" : "h-[2px] w-3"}`} />
-                <span className={`block rounded bg-white ${compact ? "h-[1px] w-1.5" : "h-[2px] w-2"}`} />
-              </span>
-            </span>
-            <span className="leading-none">
-              <span className={`block font-semibold ${compact ? "text-[8px]" : "text-sm"}`}>EventFlow</span>
-              <span className={`block opacity-60 ${compact ? "text-[5px]" : "text-[10px]"}`}>Forms</span>
-            </span>
+          <div className={compact ? "mb-2" : "mb-4"}>
+            <Logo tone="dark" href={null} size={compact ? "xs" : "sm"} />
           </div>
         )}
         <p

@@ -6,7 +6,7 @@ import { ICONS } from "@/components/forms/field-icons";
 import {
   ADDRESS_PARTS, FIELD_GROUPS, FONTS, NAME_PARTS, PURPOSES, THEMES, TYPE_LABEL, hasOptions, isComposite,
   kindGroup, newField, optionsFor, takesPlaceholder,
-  type FieldType, type FontId, type FormDoc, type FormField, type ThemeId,
+  type FieldType, type FontId, type FormDoc, type FormField, type ThemeId, convertFieldType
 } from "@/lib/form-types";
 import type { Capabilities } from "@/lib/plans";
 import AfterSubmitFields from "./AfterSubmitFields";
@@ -108,12 +108,13 @@ function FieldPanel({
   const setOption = (i: number, value: string) =>
     onChange({ options: field.options.map((o, j) => (j === i ? value : o)) });
 
-  const changeType = (type: FieldType) => {
-    const patch: Partial<FormField> = { type };
-    if (hasOptions(type) && field.options.filter((o) => o.trim()).length < 2) patch.options = ["Option 1", "Option 2"];
-    onChange(patch);
-  };
+  // const changeType = (type: FieldType) => {
+  //   const patch: Partial<FormField> = { type };
+  //   if (hasOptions(type) && field.options.filter((o) => o.trim()).length < 2) patch.options = ["Option 1", "Option 2"];
+  //   onChange(patch);
+  // };
 
+  const changeType = (type: FieldType) => onChange(convertFieldType(field, type));
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
