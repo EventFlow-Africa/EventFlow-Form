@@ -3,7 +3,7 @@
 import SettingsView from "@/components/admin/SettingsView";
 import type { SettingsData } from "@/components/admin/types";
 
-const wait = () => new Promise((r) => setTimeout(r, 500));
+const wait = (): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, 500));
 
 export default function SettingsClient({ data }: { data: SettingsData }) {
   // SWAP LATER:
