@@ -1,15 +1,10 @@
-
-
 import {
   Contact,
-  CreditCard,
   FileText,
+  Gift,
   Globe,
   Home,
   LayoutTemplate,
-  Plus,
-  Settings,
-  Sparkles,
   Users,
   Workflow,
   type LucideIcon,
@@ -39,8 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Contacts", href: "/dashboard/contacts", icon: Contact },
   { label: "Automations", href: "/dashboard/automations", icon: Workflow },
   { label: "Custom domains", href: "/dashboard/domains", icon: Globe },
-  { label: "Invite a Friend", href: "/dashboard/invite", icon: Globe },
-  
+  { label: "Invite a friend", href: "/dashboard/invite", icon: Gift },
 ];
 
 export const isNavActive = (item: NavItem, pathname: string) =>

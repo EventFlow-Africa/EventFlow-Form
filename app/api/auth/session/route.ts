@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
+import { clientIp } from "@/lib/rate-limit";
+import { attachReferral, readReferralCookie } from "@/lib/referrals";
 
 // Firebase Hosting only forwards a cookie named "__session", so use that name.
 const COOKIE = "__session";
@@ -43,6 +45,17 @@ export async function POST(request: Request) {
         onboarded: false,
         createdAt: FieldValue.serverTimestamp(),
       });
+
+      // Brand-new account that came through a friend's link: remember who invited them.
+      // Never lets a referral problem block the sign-up.
+      const code = readReferralCookie(request);
+      if (code) {
+        try {
+          await attachReferral({ referredId: decoded.uid, referredEmail: decoded.email ?? "", code, ip: clientIp(request) });
+        } catch (e) {
+          console.error("[referral] attach failed:", e);
+        }
+      }
     }
 
     stage = "setting the cookie";

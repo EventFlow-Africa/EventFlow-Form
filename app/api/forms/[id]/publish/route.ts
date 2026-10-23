@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authorize } from "@/lib/api-auth";
 import { HttpError, publishOwnedForm, unpublishOwnedForm } from "@/lib/forms-store";
+import { recordFormPublished } from "@/lib/referrals";
 
 function fail(err: unknown) {
   if (err instanceof HttpError) return NextResponse.json({ error: err.message }, { status: err.status });
@@ -12,7 +13,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const auth = await authorize(request);
   if ("error" in auth) return auth.error;
   try {
-    return NextResponse.json(await publishOwnedForm(auth.workspaceId, (await params).id));
+    const id = (await params).id;
+    const result = await publishOwnedForm(auth.workspaceId, id);
+
+    // If this person was invited by a friend, their first publish makes that referral successful.
+    // Uses userId (not workspaceId): it only counts when they publish in their OWN workspace.
+    try {
+      await recordFormPublished(auth.userId, id);
+    } catch (e) {
+      console.error("[referral] publish check failed:", e);
+    }
+
+    return NextResponse.json(result);
   } catch (err) {
     return fail(err);
   }
