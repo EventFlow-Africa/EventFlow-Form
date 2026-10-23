@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { signInWithProvider, signUpWithEmail, type Provider } from "@/lib/auth-client";
 import { Field, FormError, SocialButtons, useAuthContext } from "./AuthParts";
+import Logo from "../Logo";
 
 /** Where people land after creating an account. Change to your workspace route. */
 const AFTER_SIGNUP = "/onboarding";
@@ -76,6 +77,9 @@ export default function SignupForm() {
 
   return (
     <>
+      <figure className="md:hidden flex items-center justify-center mb-10">
+        <Logo size="md" tone="dark" />
+      </figure>
       <h1 className="font-dela max-w-sm text-3xl font-normal leading-tight text-[#0b1437] sm:text-4xl">
         Start collecting possibilities.
       </h1>

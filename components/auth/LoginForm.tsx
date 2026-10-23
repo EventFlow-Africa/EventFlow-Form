@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { signInWithEmail, signInWithProvider, type Provider } from "@/lib/auth-client";
 import { Field, FormError, SocialButtons, useAuthContext } from "./AuthParts";
+import Logo from "../Logo";
 
 /** Where people land after signing in. Change to your workspace route. */
 const AFTER_LOGIN = "/dashboard";
@@ -75,6 +76,9 @@ export default function LoginForm() {
 
   return (
     <>
+      <figure className="md:hidden flex items-center justify-center mb-10">
+        <Logo size="md" tone="dark" />
+      </figure>
       <h1 className="font-dela text-3xl font-normal leading-tight text-[#0b1437] sm:text-4xl">Welcome back.</h1>
       <p className="mt-5 text-base text-[#5b6478]">Sign in to pick up where you left off.</p>
 

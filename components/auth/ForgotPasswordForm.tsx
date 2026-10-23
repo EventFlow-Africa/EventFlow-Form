@@ -9,6 +9,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { requestPasswordReset } from "@/lib/auth-client";
 import { Field, FormError } from "./AuthParts";
+import Logo from "../Logo";
 
 export default function ForgotPasswordForm() {
   const [email, setEmail] = useState("");
@@ -41,6 +42,9 @@ export default function ForgotPasswordForm() {
 
   return (
     <>
+      <figure className="md:hidden flex items-center justify-center mb-10">
+        <Logo size="md" tone="dark" />
+      </figure>
       <h1 className="font-dela text-3xl font-normal leading-tight text-[#0b1437] sm:text-4xl">
         Reset your password
       </h1>
