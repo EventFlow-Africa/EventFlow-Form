@@ -102,6 +102,9 @@ function RowMenu({ form, onAction }: { form: FormListItem; onAction: (a: MenuAct
           <Link role="menuitem" href={`/dashboard/forms/${form.id}`} className={itemCls}>
             Open
           </Link>
+          <Link role="menuitem" href={`/dashboard/forms/${form.id}?tab=responses`} className={itemCls}>
+            Responses
+          </Link>
           <button role="menuitem" type="button" onClick={() => run("duplicate")} className={itemCls}>
             Duplicate
           </button>

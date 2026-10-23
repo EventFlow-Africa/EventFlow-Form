@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { AlertCircle, ArrowLeft, Check, Download, ExternalLink, Eye, Loader2, Rocket, X } from "lucide-react";
 import { exportFormResponses } from "@/lib/csv";
 import { validateForPublish, type FormDoc, type FormResponse } from "@/lib/form-types";
@@ -29,7 +30,9 @@ export default function FormEditor({ initial }: { initial: FormEditorData }) {
 
   const [form, setForm] = useState<FormDoc>(initial.form);
   const [responses, setResponses] = useState<FormResponse[]>(initial.responses);
-  const [tab, setTab] = useState<Tab>("edit");
+  // Opens on the tab named in the link, e.g. /dashboard/forms/<id>?tab=responses
+  const startTab = useSearchParams().get("tab");
+  const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t.id === startTab)?.id ?? "edit");
   const [selectedId, setSelectedId] = useState<string | null>(initial.form.fields[0]?.id ?? null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [saveError, setSaveError] = useState("");

@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { UserPlus } from "lucide-react";
+import { isEmailVerified, sendVerificationEmail } from "@/lib/auth-client";
 import { acceptInvitation } from "@/lib/workspace-client";
 
 /** Accepts a full invitation link (…?invite=TOKEN) or a bare token. */
@@ -28,11 +29,15 @@ export default function JoinWorkspace() {
   const [error, setError] = useState("");
   const [joined, setJoined] = useState("");
   const [busy, setBusy] = useState(false);
+  // Set when the server says the email must be verified first.
+  const [needsVerify, setNeedsVerify] = useState(false);
+  const [verifyNote, setVerifyNote] = useState("");
 
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const join = async () => {
     setError("");
     setJoined("");
+    setNeedsVerify(false);
+    setVerifyNote("");
 
     const token = extractToken(value);
     if (!value.trim()) {
@@ -52,9 +57,36 @@ export default function JoinWorkspace() {
       router.push("/dashboard");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't accept the invitation. Please try again.");
+      const message = err instanceof Error ? err.message : "Couldn't accept the invitation. Please try again.";
+      setError(message);
+      setNeedsVerify(/verify your email/i.test(message));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void join();
+  };
+
+  const sendLink = async () => {
+    setVerifyNote("");
+    try {
+      await sendVerificationEmail();
+      setVerifyNote("We've sent a confirmation link to your email. Open it, then come back and press “I've verified”.");
+    } catch (err) {
+      setVerifyNote(err instanceof Error ? err.message : "Couldn't send the email. Please try again.");
+    }
+  };
+
+  const recheck = async () => {
+    setVerifyNote("");
+    try {
+      if (await isEmailVerified()) await join();
+      else setVerifyNote("Your email isn't verified yet. Open the link we emailed you first. Check your spam folder too.");
+    } catch {
+      setVerifyNote("Couldn't check right now. Please try again.");
     }
   };
 
@@ -75,6 +107,7 @@ export default function JoinWorkspace() {
             onChange={(e) => {
               setValue(e.target.value);
               setError("");
+              setNeedsVerify(false);
             }}
             placeholder="Paste invitation link or token"
             aria-invalid={!!error}
@@ -95,6 +128,31 @@ export default function JoinWorkspace() {
           <UserPlus className="size-5" aria-hidden /> {busy ? "Joining…" : "Accept invitation"}
         </button>
       </form>
+
+      {needsVerify && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={sendLink}
+            className="h-11 rounded-xl border border-[#e3e8f0] bg-white px-4 text-sm font-medium text-[#0b1437] shadow-sm transition hover:border-[#14246b]"
+          >
+            Send verification email
+          </button>
+          <button
+            type="button"
+            onClick={recheck}
+            disabled={busy}
+            className="h-11 rounded-xl bg-[#14246b] px-4 text-sm font-medium text-white disabled:opacity-60"
+          >
+            I&apos;ve verified, continue
+          </button>
+          {verifyNote && (
+            <p role="status" className="basis-full text-sm text-[#5b6478]">
+              {verifyNote}
+            </p>
+          )}
+        </div>
+      )}
 
       {joined && (
         <p role="status" className="mt-4 text-sm font-medium text-emerald-700">

@@ -15,6 +15,7 @@ import {
   type MediaKind,
 } from "./form-types";
 import { geoAnswersValid } from "./geo";
+import { allowEmailTo } from "./rate-limit";
 import { ALL_CAPABILITIES, sanitizeFormInput } from "./form-validate";
 import { after, connection } from "next/server";
 import { capabilitiesFor, getPlan } from "./plans";
@@ -320,6 +321,13 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
     // Emails (confirmation and follow-ups). A problem here never fails the person's submission.
   try {
     const { enqueueEmailsForResponse, processDueEmails } = await import("./email-queue");
+    // Don't let a public form be used to flood one person's inbox: skip the emails (not the response)
+    // when the same address has already received 5 in the last hour.
+    const emailIds = form.fields.filter((f) => f.type === "email").map((f) => f.id);
+    const addresses = emailIds.map((id) => answers[id]).filter((v): v is string => typeof v === "string" && v.includes("@"));
+    const allowed = (await Promise.all(addresses.map((a) => allowEmailTo(a)))).every(Boolean);
+    if (!allowed) return;
+
     await enqueueEmailsForResponse({ workspaceId: ownerId, form, responseId: responseRef.id, answers });
     after(() => processDueEmails(10).catch((err) => console.error("[email] couldn't send:", err)));
   } catch (err) {

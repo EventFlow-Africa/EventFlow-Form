@@ -4,6 +4,7 @@ import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   reauthenticateWithCredential,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -45,6 +46,8 @@ function friendly(err: unknown): Error {
       return new Error("This email is already registered with a different sign-in method.");
     case "auth/operation-not-allowed":
       return new Error("This sign-in method isn't turned on yet. Enable it in the Firebase console.");
+    case "auth/missing-email":
+      return new Error("This account has no email address to verify.");
     case "auth/user-disabled":
       return new Error("This account has been disabled.");
     default:
@@ -75,6 +78,8 @@ export async function signUpWithEmail(input: { name: string; email: string; pass
   try {
     const cred = await createUserWithEmailAndPassword(auth, input.email, input.password);
     await setFirebaseDisplayName(cred.user, { displayName: input.name });
+    // Ask them to confirm their email. Best effort: a failure here never blocks sign-up.
+    await sendEmailVerification(cred.user).catch(() => {});
     await startSession(cred.user, input.name);
   } catch (err) {
     throw friendly(err);
@@ -112,6 +117,29 @@ export async function requestPasswordReset(email: string): Promise<void> {
     await sendPasswordResetEmail(auth, email);
   } catch (err) {
     if (err instanceof FirebaseError && err.code === "auth/user-not-found") return;
+    throw friendly(err);
+  }
+}
+
+/* ---------- email verification ---------- */
+
+/** True when the signed-in account's email is already confirmed (Google accounts always are). */
+export async function isEmailVerified(): Promise<boolean> {
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user) return false;
+  await user.reload(); // pick up a verification done in another tab or on the phone
+  return user.emailVerified;
+}
+
+/** Sends (or re-sends) the confirmation email to the signed-in person. */
+export async function sendVerificationEmail(): Promise<void> {
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please sign in again, then try once more.");
+  try {
+    await sendEmailVerification(user);
+  } catch (err) {
     throw friendly(err);
   }
 }

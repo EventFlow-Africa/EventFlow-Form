@@ -92,3 +92,20 @@ export async function checkLinkImportLimit(userId: string): Promise<number> {
     return 0;
   }
 }
+
+/**
+ * Stops someone using a public form to flood a stranger's inbox: at most 5 automatic emails
+ * (confirmations and follow-ups) to the same address per hour, across all forms.
+ * The response itself is still saved; only the extra emails are skipped.
+ * Returns true when emailing this address is allowed. Fails open like the other checks.
+ */
+export async function allowEmailTo(email: string, scope = "form-email"): Promise<boolean> {
+  const address = email.trim().toLowerCase();
+  if (!address) return true;
+  try {
+    return (await hit(`${scope}:${address}`, 5, 3600)).ok;
+  } catch (err) {
+    console.error("[rate-limit] email check failed, allowing:", err);
+    return true;
+  }
+}
