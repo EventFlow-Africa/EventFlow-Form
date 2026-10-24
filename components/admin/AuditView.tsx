@@ -60,7 +60,10 @@ export default function AuditView({ page }: { page: AuditPageData }) {
               <option value="form.delete">Delete form</option>
               <option value="admin.invite">Invite admin</option>
               <option value="admin.role">Change admin role</option>
-              <option value="admin.remove">Remove admin</option>
+                            <option value="admin.remove">Remove admin</option>
+              <option value="admin.status">Enable or disable admin</option>
+              <option value="admin.revoke">Revoke invitation</option>
+              <option value="admin.accept">Accept invitation</option>
               <option value="settings.update">Platform settings</option>
             </select>
           </div>

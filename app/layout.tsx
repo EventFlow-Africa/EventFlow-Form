@@ -27,6 +27,13 @@ export const metadata: Metadata = {
     type: "website",
     siteName: "EventFlow Forms",
   },
+  icons: {
+    icon: [
+      { url: "/icon.png", sizes: "32x32", type: "image/png" },
+      { url: "/icon.png", sizes: "64x64", type: "image/png" },
+    ],
+    apple: "/apple-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
@@ -38,6 +45,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${dela.variable} ${inter.variable}`}>
+     
       <body className="min-h-screen bg-[#f6f8fc] font-[family-name:var(--font-inter)] text-[#0b1437] antialiased">
         {children}
       </body>

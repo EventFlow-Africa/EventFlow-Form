@@ -30,6 +30,7 @@ export default function UserDetailView({ user, actions }: { user: UserDetail; ac
   const [newPlan, setNewPlan] = useState<PlanId>(user.plan);
   const close = () => setDialog(null);
   const pct = Math.min(100, Math.round((user.usage.used / Math.max(1, user.usage.limit)) * 100));
+  const member = user.workspace.kind === "member" ? user.workspace : null;
 
   const btn = "rounded-lg border border-[#e3e8f0] px-4 py-2 text-sm font-medium hover:bg-[#f6f8fc]";
 
@@ -45,7 +46,9 @@ export default function UserDetailView({ user, actions }: { user: UserDetail; ac
           <dl className="divide-y divide-[#e3e8f0]">
             <Row label="Plan"><PlanBadge plan={user.plan} /></Row>
             <Row label="Workspace">
-              {user.workspace.kind === "owner" ? "Owner" : `Member of ${user.workspace.ownerEmail}`}
+              {member ? (
+                <>Member of <Link href={`/admin/users/${member.ownerUid}`} className="text-[#2a55d4] hover:underline">{member.ownerEmail}</Link></>
+              ) : "Owner"}
             </Row>
             <Row label="Forms">{user.forms} of {user.formsLimit}</Row>
             <Row label="Joined">{user.joined}</Row>
@@ -68,7 +71,11 @@ export default function UserDetailView({ user, actions }: { user: UserDetail; ac
       <Card title="Actions" className="mt-4">
         <p className="mb-3 text-sm text-[#5b6478]">Every action needs a reason and is saved in the audit log.</p>
         <div className="flex flex-wrap gap-2">
-          <button className={btn} onClick={() => { setNewPlan(user.plan); setDialog("plan"); }}>Change plan</button>
+          {member ? (
+            <Link href={`/admin/users/${member.ownerUid}`} className={btn}>Change plan on the owner's page</Link>
+          ) : (
+            <button className={btn} onClick={() => { setNewPlan(user.plan); setDialog("plan"); }}>Change plan</button>
+          )}
           <button className={btn} onClick={() => setDialog("signout")}>Sign out everywhere</button>
           {user.suspended ? (
             <button className={btn} onClick={() => setDialog("restore")}>Restore account</button>
@@ -83,24 +90,19 @@ export default function UserDetailView({ user, actions }: { user: UserDetail; ac
       <ConfirmDialog
         open={dialog === "plan"} onClose={close} confirmLabel="Change plan"
         title="Change plan"
-        description="The new plan takes effect straight away in the customer app."
+        description="The new plan takes effect straight away in the customer app. For a temporary change, put the end date in the reason."
         onConfirm={(reason) => actions.changePlan(newPlan, reason)}
-      />
-      {dialog === "plan" && (
-        <div className="fixed left-1/2 top-[14%] z-[70] w-full max-w-md -translate-x-1/2 px-4">
-          <label className="block rounded-xl bg-white p-3 text-sm shadow-lg">
-            <span className="font-medium">New plan</span>
-            <select
-              value={newPlan} onChange={(e) => setNewPlan(e.target.value as PlanId)}
-              className="mt-1 w-full rounded-lg border border-[#e3e8f0] px-3 py-2"
-            >
-              {(Object.keys(PLAN_LABEL) as PlanId[]).map((p) => (
-                <option key={p} value={p}>{PLAN_LABEL[p]}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-      )}
+      >
+        <label htmlFor="new-plan" className="text-sm font-medium">New plan</label>
+        <select
+          id="new-plan" value={newPlan} onChange={(e) => setNewPlan(e.target.value as PlanId)}
+          className="mt-1 w-full rounded-lg border border-[#e3e8f0] bg-[#f6f8fc] px-3 py-2 text-sm"
+        >
+          {(Object.keys(PLAN_LABEL) as PlanId[]).map((p) => (
+            <option key={p} value={p}>{PLAN_LABEL[p]}</option>
+          ))}
+        </select>
+      </ConfirmDialog>
       <ConfirmDialog
         open={dialog === "suspend"} onClose={close} danger confirmWord="SUSPEND" confirmLabel="Suspend"
         title="Suspend this account?"

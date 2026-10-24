@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import WorkspaceShell from "@/components/workspace/WorkspaceShell";
 import Toaster from "@/components/ui/Toaster";
 import { getWorkspaceUser } from "@/lib/workspace-session";
+import AnnouncementBanner from "@/components/workspace/AnnouncementBanner";
 
 export const metadata: Metadata = {
   title: "Workspace | EventFlow Forms",
@@ -11,7 +12,14 @@ export const metadata: Metadata = {
 
 async function AuthedShell({ children }: { children: React.ReactNode }) {
   const user = await getWorkspaceUser();
-  return <WorkspaceShell user={user}>{children}</WorkspaceShell>;
+    return (
+    <WorkspaceShell user={user}>
+      <Suspense fallback={null}>
+        <AnnouncementBanner />
+      </Suspense>
+      {children}
+    </WorkspaceShell>
+  );
 }
 
 function ShellSkeleton() {

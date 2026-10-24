@@ -15,11 +15,12 @@ type Props = {
   danger?: boolean;
   onConfirm: (reason: string) => Promise<void>;
   onClose: () => void;
+  /** Extra content shown under the description (for example a picker). */
+  children?: React.ReactNode;
 };
-
 export default function ConfirmDialog({
   open, title, description, confirmWord, requireReason = true,
-  confirmLabel, danger, onConfirm, onClose,
+  confirmLabel, danger, onConfirm, onClose, children,
 }: Props) {
   const [typed, setTyped] = useState("");
   const [reason, setReason] = useState("");
@@ -56,8 +57,8 @@ export default function ConfirmDialog({
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
         <h2 id="confirm-title" className="font-dela text-lg text-[#14246b]">{title}</h2>
-        {description && <p className="mt-2 text-sm text-[#5b6478]">{description}</p>}
-
+                {description && <p className="mt-2 text-sm text-[#5b6478]">{description}</p>}
+        {children && <div className="mt-4">{children}</div>}
         {requireReason && (
           <div className="mt-4">
             <label htmlFor="reason" className="text-sm font-medium">Reason (saved in the audit log)</label>

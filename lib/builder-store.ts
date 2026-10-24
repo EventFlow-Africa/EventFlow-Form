@@ -1,9 +1,11 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase-admin";
 import { HttpError } from "./forms-store";
+import { getPlatformSettings } from "./platform-settings";
 import type { BuilderConversation, BuilderMessage } from "./workspace-data";
 
 /** How many AI messages one person can send per day. */
+/** Default AI messages per person per day. The live value is set in Admin > Settings. */
 export const AI_DAILY_LIMIT = 40;
 
 /** How many voice-note transcriptions one person can run per day (separate from the message cap). */
@@ -31,8 +33,8 @@ export async function clearConversation(uid: string) {
 const usageRef = (uid: string) => adminDb.collection("ai_usage").doc(`${uid}_${new Date().toISOString().slice(0, 10)}`);
 
 export async function assertQuota(uid: string) {
-  const snap = await usageRef(uid).get();
-  if (Number(snap.get("messages") ?? 0) >= AI_DAILY_LIMIT) {
+    const [snap, settings] = await Promise.all([usageRef(uid).get(), getPlatformSettings()]);
+  if (Number(snap.get("messages") ?? 0) >= settings.aiDailyLimit) {
     throw new HttpError(429, "You've reached today's AI limit. Try again tomorrow, or build the form manually.");
   }
 }

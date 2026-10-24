@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { recordCronRun } from "@/lib/admin-status";
 import { processDueEmails } from "@/lib/email-queue";
 
 function allowed(request: Request) {
@@ -13,7 +14,10 @@ function allowed(request: Request) {
 export async function GET(request: Request) {
   if (!allowed(request)) return NextResponse.json({ error: "Not allowed." }, { status: 401 });
   try {
-    return NextResponse.json(await processDueEmails(25));
+    const result = await processDueEmails(25);
+    // Heartbeat for the admin System page. A failure here must never fail the email run.
+    await recordCronRun(result).catch((err) => console.error("[cron] heartbeat failed:", err));
+    return NextResponse.json(result);
   } catch (err) {
     console.error("[cron] email run failed:", err);
     return NextResponse.json({ error: "Run failed." }, { status: 500 });

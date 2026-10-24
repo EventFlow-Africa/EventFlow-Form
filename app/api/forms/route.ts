@@ -5,6 +5,7 @@ import { sanitizeFormInput } from "@/lib/form-validate";
 import { FormLimitError, createForm } from "@/lib/forms-store";
 import { USE_CASES } from "@/lib/onboarding";
 import { capabilitiesFor } from "@/lib/plans";
+import { designIdForTemplate } from "@/lib/form-designs";
 import { getTemplate } from "@/lib/templates";
 import { getUserProfile } from "@/lib/user-profile";
 
@@ -24,9 +25,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    if (body.source === "template") {
+        if (body.source === "template") {
       const template = typeof body.templateId === "string" ? getTemplate(body.templateId) : undefined;
       if (!template) return NextResponse.json({ error: "That template doesn't exist." }, { status: 400 });
+
+      // Template designs are for Builder and above. Free gets the questions with the standard look.
+      const profile = await getUserProfile(auth.workspaceId);
+      const designed = capabilitiesFor(profile?.plan ?? "free").branding;
 
       const id = await createForm(auth.workspaceId, {
         title: template.title,
@@ -34,8 +39,11 @@ export async function POST(request: Request) {
         purpose: USE_CASES.find((u) => u.category === template.category)?.label ?? "General",
         submitText: template.ctaLabel,
         fields: fieldsFromTemplate(template.fields),
+        ...(designed
+          ? { designId: designIdForTemplate(template), kicker: template.kicker, tagline: template.tagline ?? "" }
+          : {}),
       });
-      return NextResponse.json({ id });
+      return NextResponse.json({ id, designApplied: designed });
     }
 
     if (body.source === "blank") {

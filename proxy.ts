@@ -19,7 +19,7 @@ export function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
   if (ALLOWED_FILES.includes(pathname) || ALLOWED_PREFIXES.some((p) => pathname.startsWith(p))) return NextResponse.next();
-
+  
   // https://forms.theirbrand.com/my-form  →  /f/my-form
   const match = SLUG_PATH.exec(pathname);
   if (match) {

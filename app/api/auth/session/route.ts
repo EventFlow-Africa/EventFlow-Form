@@ -4,6 +4,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
 import { clientIp } from "@/lib/rate-limit";
 import { attachReferral, readReferralCookie } from "@/lib/referrals";
+import { getPlatformSettings } from "@/lib/platform-settings";
 
 // Firebase Hosting only forwards a cookie named "__session", so use that name.
 const COOKIE = "__session";
@@ -11,7 +12,7 @@ const MAX_AGE_MS = 5 * 24 * 60 * 60 * 1000; // 5 days
 
 /** Called right after the browser signs in. Verifies the sign-in, sets the cookie, creates the profile. */
 export async function POST(request: Request) {
-  let body: { idToken?: unknown; name?: unknown };
+    let body: { idToken?: unknown; name?: unknown; noCreate?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -36,11 +37,20 @@ export async function POST(request: Request) {
     stage = "saving the profile in Firestore";
     const ref = adminDb.collection("users").doc(decoded.uid);
     if (!(await ref.get()).exists) {
+      // Admin sign-in never creates a customer account.
+      if (body.noCreate === true) {
+        return NextResponse.json({ error: "This account doesn't have admin access." }, { status: 403 });
+      }
+      // An admin can pause new sign-ups from Admin > Settings.
+      if (!(await getPlatformSettings()).signupsOpen) {
+        return NextResponse.json({ error: "Sign-ups are paused right now." }, { status: 403 });
+      }
       const fromBody = typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
       const name = (decoded.name as string | undefined) || fromBody || decoded.email?.split("@")[0] || "";
       await ref.set({
         name,
         email: decoded.email ?? "",
+        emailLower: (decoded.email ?? "").toLowerCase(),
         plan: "free",
         onboarded: false,
         createdAt: FieldValue.serverTimestamp(),

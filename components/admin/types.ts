@@ -30,7 +30,7 @@ export type UserRow = {
 };
 
 export type UserDetail = UserRow & {
-  workspace: { kind: "owner" } | { kind: "member"; ownerEmail: string };
+    workspace: { kind: "owner" } | { kind: "member"; ownerEmail: string; ownerUid: string };
   usage: { used: number; limit: number };
   formsLimit: number;
   lastSignIn: string;

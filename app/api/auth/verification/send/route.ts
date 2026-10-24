@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { failure } from "@/lib/api-auth";
 import { adminAuth } from "@/lib/firebase-admin";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimit, rateLimitRefund } from "@/lib/rate-limit";
 import { isSameSite } from "@/lib/same-site";
 import { getSession } from "@/lib/session";
 import { sendTransactional } from "@/lib/transactional";
@@ -15,6 +15,14 @@ export async function POST(request: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Please sign in again." }, { status: 401 });
 
+  let limited = false;
+  // If the email can't be sent, give the limits back, so a failed try doesn't lock the person out for a minute.
+  const giveBack = async () => {
+    if (!limited) return;
+    await rateLimitRefund("verify-cooldown", session.uid);
+    await rateLimitRefund("verify-daily", session.uid);
+  };
+
   try {
     const user = await adminAuth.getUser(session.uid);
     if (!user.email) return NextResponse.json({ error: "This account has no email address." }, { status: 400 });
@@ -22,6 +30,7 @@ export async function POST(request: Request) {
 
     await rateLimit("verify-cooldown", session.uid, 1, 60, "Please wait a minute before asking for another email.");
     await rateLimit("verify-daily", session.uid, 5, 86_400, "You've asked for too many emails today. Please try again tomorrow.");
+    limited = true;
 
     // The code comes from Firebase, but only the code goes into OUR link and our page.
     const link = await adminAuth.generateEmailVerificationLink(user.email);
@@ -35,10 +44,12 @@ export async function POST(request: Request) {
       data: { name: user.displayName ?? "", url },
     });
     if (result !== "sent") {
+      await giveBack();
       return NextResponse.json({ error: "We couldn't send the email right now. Please try again in a minute." }, { status: 502 });
     }
     return NextResponse.json({ sent: true });
   } catch (err) {
+    await giveBack();
     return failure(err, "Couldn't send the email. Please try again.");
   }
 }

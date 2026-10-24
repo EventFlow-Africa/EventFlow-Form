@@ -20,6 +20,7 @@ import { ALL_CAPABILITIES, sanitizeFormInput } from "./form-validate";
 import { after, connection } from "next/server";
 import { capabilitiesFor, getPlan } from "./plans";
 import { getUserProfile } from "./user-profile";
+import { getPlatformSettings } from "./platform-settings";
 import type { Contact, FormListItem } from "./workspace-data";
 
 const formsCol = adminDb.collection("forms");
@@ -281,6 +282,10 @@ function cleanAnswers(fields: FormField[], raw: Record<string, unknown>): Answer
 }
 
 export async function saveResponse(slug: string, rawAnswers: unknown): Promise<void> {
+  // An admin can pause all public submissions from Admin > Settings.
+  if (!(await getPlatformSettings()).publicSubmissionsOpen) {
+    throw new HttpError(503, "This form isn't accepting responses right now.");
+  }
   const snap = await findBySlug(slug);
   if (!snap) throw new HttpError(404, "This form doesn't exist.");
 

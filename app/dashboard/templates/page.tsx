@@ -3,6 +3,8 @@
 */
 
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import DesignLockNote from "@/components/workspace/DesignLockNote";
 import WorkspaceTemplates from "@/components/workspace/WorkspaceTemplates";
 import { CreateFormFab } from "@/components/workspace/CreateFormFab";
 
@@ -18,6 +20,9 @@ export default function DashboardTemplatesPage() {
         A head start for every idea.
       </h1>
 
+      <Suspense fallback={null}>
+        <DesignLockNote />
+      </Suspense>
       <div className="mt-8">
         <WorkspaceTemplates />
       </div>

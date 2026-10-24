@@ -1,9 +1,10 @@
 import { cache } from "react";
 import { connection, NextResponse } from "next/server";
 import { notFound, redirect } from "next/navigation";
-import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase-admin";
-import { getSession } from "./session";
+import { HttpError } from "./forms-store";
+import { FieldValue } from "firebase-admin/firestore";
+import { getSession, type Session } from "./session";
 
 // NOTE (custom domains): when proxy.ts is added for customer custom domains, it must
 // return 404 for /admin and /api/admin on any host that is not the main app host.
@@ -29,7 +30,7 @@ export const getAdminContext = cache(async (): Promise<AdminContext | null> => {
   await connection();
   const session = await getSession();
   if (!session) return null;
-  const snap = await adminDb.collection("admins").doc(session.uid).get();
+    const snap = await adminDb.collection("admins").doc(session.uid).get();
   if (!snap.exists || snap.get("status") !== "active") return null;
   const role: AdminRole = snap.get("role") === "super_admin" ? "super_admin" : "admin";
   return {
@@ -59,6 +60,9 @@ export async function authorizeAdmin(
   min: AdminRole = "admin",
 ): Promise<{ admin: AdminContext } | { error: NextResponse }> {
   const origin = request.headers.get("origin");
+    if (!origin && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+    return { error: NextResponse.json({ error: "Request not allowed." }, { status: 403 }) };
+  }
   if (origin) {
     let sameSite = false;
     try {
@@ -79,7 +83,15 @@ export async function authorizeAdmin(
 /** Append-only record of everything an admin changes. */
 export async function writeAudit(
   admin: AdminContext,
-  entry: { action: string; targetType: string; targetId: string; summary: string; reason?: string },
+    entry: {
+    action: string;
+    targetType: string;
+    targetId: string;
+    summary: string;
+    reason?: string;
+    /** Small extra facts (for example from/to plan) so other pages don't have to parse the summary. */
+    meta?: Record<string, string>;
+  },
 ) {
   await adminDb.collection("admin_audit").add({
     actorId: admin.uid,
@@ -88,4 +100,44 @@ export async function writeAudit(
     reason: entry.reason ?? "",
     at: FieldValue.serverTimestamp(),
   });
+}
+
+
+/** Reads a JSON object body, or throws a safe 400. Call it inside the route's try block. */
+export async function readBody(request: Request): Promise<Record<string, unknown>> {
+  try {
+    const body = await request.json();
+    if (body && typeof body === "object" && !Array.isArray(body)) return body as Record<string, unknown>;
+  } catch {
+    /* fall through */
+  }
+  throw new HttpError(400, "Invalid request.");
+}
+
+
+/**
+ * For routes where the person is NOT an admin yet (accepting an invitation):
+ * same-site request, signed in, and a recent sign-in. No admin record needed.
+ */
+export async function authorizeSignedIn(
+  request: Request,
+): Promise<{ session: Session } | { error: NextResponse }> {
+  const origin = request.headers.get("origin");
+    if (!origin && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+    return { error: NextResponse.json({ error: "Request not allowed." }, { status: 403 }) };
+  }
+  if (origin) {
+    let sameSite = false;
+    try {
+      sameSite = new URL(origin).host === request.headers.get("host");
+    } catch {
+      /* bad header */
+    }
+    if (!sameSite) return { error: NextResponse.json({ error: "Request not allowed." }, { status: 403 }) };
+  }
+  const session = await getSession();
+  if (!session || Date.now() / 1000 - session.authTime > MAX_AUTH_AGE_SECONDS) {
+    return { error: NextResponse.json({ error: "Please sign in again." }, { status: 401 }) };
+  }
+  return { session };
 }

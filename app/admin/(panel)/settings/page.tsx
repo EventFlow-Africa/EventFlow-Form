@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import SettingsClient from "./SettingsClient";
-import { mockSettings } from "@/components/admin/mock";
+import { requireAdmin } from "@/lib/admin";
+import { getSettingsData } from "@/lib/admin-data";
 
 export const metadata: Metadata = { title: "Admin · Settings", robots: { index: false, follow: false } };
 
 async function Content() {
-  // SWAP LATER: const data = await getSettingsData(admin)  (platform_settings/global + my last 5 admin_audit rows)
-  return <SettingsClient data={mockSettings} />;
+  const admin = await requireAdmin();
+  return <SettingsClient data={await getSettingsData(admin)} />;
 }
 
 export default function Page() {

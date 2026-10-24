@@ -17,6 +17,7 @@ import {
   type ThemeId,
 } from "./form-types";
 import type { Capabilities } from "./plans";
+import { isDesignId } from "./form-designs";
 
 export const ALL_CAPABILITIES: Capabilities = {
   branding: true,
@@ -29,8 +30,9 @@ export const ALL_CAPABILITIES: Capabilities = {
 /** The parts of a form the editor is allowed to change. */
 export type EditableForm = Pick<
   FormDoc,
-  | "title" | "description" | "purpose" | "submitText" | "showLogo" | "showIcons" | "logoUrl" | "headerImageUrl"
-  | "backgroundImageUrl" | "theme" | "font" | "fields" | "afterSubmit" | "confirmationEmail" | "closedMessage"
+  | "title" | "description" | "purpose" | "submitText" | "showLogo" | "showIcons" | "designId" | "kicker" | "tagline"
+  | "logoUrl" | "headerImageUrl" | "backgroundImageUrl" | "theme" | "font" | "fields" | "afterSubmit"
+  | "confirmationEmail" | "closedMessage"
 >;
 
 const FIELD_TYPES = Object.keys(TYPE_LABEL) as FieldType[];
@@ -118,6 +120,9 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
     submitText: str(d.submitText, 60, "Submit"),
     showLogo: caps.branding ? d.showLogo !== false : true,
     showIcons: d.showIcons !== false,
+        designId: caps.branding && typeof d.designId === "string" && isDesignId(d.designId) ? d.designId : "",
+    kicker: caps.branding ? str(d.kicker, 80).trim() : "",
+    tagline: caps.branding ? str(d.tagline, 120).trim() : "",
     logoUrl: caps.branding ? media(d.logoUrl) : "",
     headerImageUrl: caps.branding ? media(d.headerImageUrl) : "",
     backgroundImageUrl: caps.branding ? media(d.backgroundImageUrl) : "",

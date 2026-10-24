@@ -111,6 +111,25 @@ export async function allowEmailTo(email: string, scope = "form-email"): Promise
 }
 
 /**
+ * Gives back one use of a limit. For when the action the limit guards did NOT happen (for example the email
+ * couldn't be sent), so a failed attempt doesn't make the person wait or use up their daily allowance.
+ */
+export async function rateLimitRefund(scope: string, key: string): Promise<void> {
+  try {
+    const ref = col.doc(createHash("sha256").update(`${scope}:${key}`).digest("hex"));
+    await adminDb.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return;
+      const count = Number(snap.get("count") ?? 0);
+      if (count <= 1) tx.delete(ref);
+      else tx.update(ref, { count: count - 1 });
+    });
+  } catch (err) {
+    console.error("[rate-limit] refund failed:", err);
+  }
+}
+
+/**
  * Allows `max` actions per `windowSeconds` for (scope, key), for example ("verify-daily", userId, 5, 86400).
  * Throws an HttpError(429) with a message safe to show people when the limit is passed.
  * Unlike the checks above, this does NOT fail open: if the limiter can't run, the action is refused,

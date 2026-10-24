@@ -88,9 +88,10 @@ export type FormDoc = {
   updatedAt: string;
   submitText: string;
   showLogo: boolean;
-  /** Small icons beside each question */
+  designId: string;
+  kicker: string;
+  tagline: string;
   showIcons: boolean;
-  /** Uploaded images (our own /api/media/... paths), or "" */
   logoUrl: string;
   headerImageUrl: string;
   backgroundImageUrl: string;
@@ -267,6 +268,9 @@ export function blankForm(over: Partial<FormDoc> & Pick<FormDoc, "id">): FormDoc
     submitText: "Submit",
     showLogo: true,
     showIcons: true,
+    designId: "",
+    kicker: "",
+    tagline: "",
     logoUrl: "",
     headerImageUrl: "",
     backgroundImageUrl: "",

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2, X } from "lucide-react";
 import { ICONS } from "@/components/forms/field-icons";
+import { DESIGN_LIST } from "@/lib/form-designs";
 import {
   ADDRESS_PARTS, FIELD_GROUPS, FONTS, NAME_PARTS, PURPOSES, THEMES, TYPE_LABEL, hasOptions, isComposite,
   kindGroup, newField, optionsFor, takesPlaceholder,
@@ -233,7 +234,36 @@ function FormPanel({ form, update, caps }: { form: FormDoc; update: Update; caps
       <div className="space-y-5 border-t border-[#e3e8f0] pt-5">
         <h3 className="text-lg font-semibold tracking-tight text-[#0b1437]">Design &amp; layout</h3>
         {!caps.branding && <UpgradeNote plan="Builder" />}
-
+                <SelectBox
+          label="Template design"
+          disabled={!caps.branding}
+          value={form.designId}
+          onChange={(e) => set({ designId: e.target.value })}
+          hint="Colours, page background and header from a template. Choose Standard for the plain look. While a design is on, it replaces the Theme colour below."
+        >
+          <option value="">Standard</option>
+          {DESIGN_LIST.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.label}
+            </option>
+          ))}
+        </SelectBox>
+        {form.designId && caps.branding && (
+          <>
+            <TextInput
+              label="Small label above the title"
+              maxLength={80}
+              value={form.kicker}
+              onChange={(e) => set({ kicker: e.target.value })}
+            />
+            <TextInput
+              label="Tagline"
+              maxLength={120}
+              value={form.tagline}
+              onChange={(e) => set({ tagline: e.target.value })}
+            />
+          </>
+        )}
         <MediaUpload
           formId={form.id}
           kind="logo"

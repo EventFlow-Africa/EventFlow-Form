@@ -56,12 +56,12 @@ function friendly(err: unknown): Error {
 /* ---------- session ---------- */
 
 /** Hands the Firebase sign-in to our server, which sets the secure cookie. */
-async function startSession(user: User, name?: string) {
+async function startSession(user: User, name?: string, noCreate = false) {
   const idToken = await user.getIdToken(true);
   const res = await fetch("/api/auth/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ idToken, name }),
+        body: JSON.stringify({ idToken, name, noCreate }),
   });
   if (!res.ok) {
     await firebaseSignOut(auth).catch(() => {});
@@ -87,21 +87,24 @@ export async function signUpWithEmail(input: { name: string; email: string; pass
   }
 }
 
-export async function signInWithEmail(input: { email: string; password: string }): Promise<void> {
+export async function signInWithEmail(
+  input: { email: string; password: string },
+  opts?: { noCreate?: boolean },
+): Promise<void> {
   try {
     const cred = await signInWithEmailAndPassword(auth, input.email, input.password);
-    await startSession(cred.user);
+    await startSession(cred.user, undefined, opts?.noCreate);
   } catch (err) {
     throw friendly(err);
   }
 }
 
-export async function signInWithProvider(_provider: Provider): Promise<void> {
+export async function signInWithProvider(_provider: Provider, opts?: { noCreate?: boolean }): Promise<void> {
   try {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    const cred = await signInWithPopup(auth, provider);
-    await startSession(cred.user);
+        const cred = await signInWithPopup(auth, provider);
+    await startSession(cred.user, undefined, opts?.noCreate);
   } catch (err) {
     throw friendly(err);
   }

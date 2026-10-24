@@ -8,7 +8,7 @@ import type { AdminRole, AdminRow, AdminsData } from "./types";
 
 type Actions = {
   invite: (email: string, role: AdminRole) => Promise<{ link: string }>;
-  resend: (inviteId: string) => Promise<void>;
+  resend: (inviteId: string) => Promise<{ link: string }>;
   revoke: (inviteId: string) => Promise<void>;
   setRole: (uid: string, role: AdminRole, reason: string) => Promise<void>;
   setStatus: (uid: string, status: "active" | "disabled", reason: string) => Promise<void>;
@@ -48,7 +48,19 @@ export default function AdminsView({ data, actions }: { data: AdminsData; action
 
   async function inviteAction(id: string, fn: (id: string) => Promise<void>) {
     setRowBusy(id);
-    try { await fn(id); } catch { /* the page shows the real error once the API exists */ }
+        setError("");
+    try { await fn(id); } catch (err) { setError(err instanceof Error ? err.message : "Something went wrong."); }
+    setRowBusy("");
+  }
+
+  async function resendInvite(id: string) {
+    setRowBusy(id); setError(""); setCopied(false);
+    try {
+      const res = await actions.resend(id);
+      setLink(res.link);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't resend the invitation.");
+    }
     setRowBusy("");
   }
 
@@ -189,7 +201,7 @@ export default function AdminsView({ data, actions }: { data: AdminsData; action
                   <p className="text-xs text-[#5b6478]">{ROLE_LABEL[i.role]} · invited by {i.invitedBy} · expires {i.expires}</p>
                 </div>
                 <div className="flex gap-1">
-                  <button className={btn} disabled={rowBusy === i.id} onClick={() => void inviteAction(i.id, actions.resend)}>Resend</button>
+                  <button className={btn} disabled={rowBusy === i.id} onClick={() => void resendInvite(i.id)}>Resend</button>
                   <button className={`${btn} text-[#dc2626]`} disabled={rowBusy === i.id} onClick={() => void inviteAction(i.id, actions.revoke)}>Revoke</button>
                 </div>
               </li>

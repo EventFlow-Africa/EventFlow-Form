@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import AuditView from "@/components/admin/AuditView";
-import { mockAuditPage } from "@/components/admin/mock";
+import { requireAdmin } from "@/lib/admin";
+import { listAudit } from "@/lib/admin-data";
 
 export const metadata: Metadata = { title: "Admin · Audit log", robots: { index: false, follow: false } };
 
-type SP = Promise<{ actor?: string; action?: string; from?: string; to?: string }>;
+type SP = Promise<{ actor?: string; action?: string; from?: string; to?: string; cursor?: string }>;
 
 async function Content({ searchParams }: { searchParams: SP }) {
-  const { actor = "", action = "", from = "", to = "" } = await searchParams;
-  // SWAP LATER: const page = await listAudit({ actor, action, from, to, cursor });
-  return <AuditView page={mockAuditPage({ actor, action, from, to })} />;
+  await requireAdmin();
+  const { actor = "", action = "", from = "", to = "", cursor = "" } = await searchParams;
+  return <AuditView page={await listAudit({ actor, action, from, to, cursor })} />;
 }
 
 export default function Page(props: { searchParams: SP }) {

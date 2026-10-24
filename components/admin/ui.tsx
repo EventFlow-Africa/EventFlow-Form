@@ -6,8 +6,8 @@ export const PLAN_LABEL: Record<PlanId, string> = {
 };
 
 // Prices use Inter (Dela has no ₦), so no font-dela here.
-export const naira = (n: number) => "₦" + n.toLocaleString("en-NG");
-
+// Prices use Inter (Dela has no ₦), so no font-dela here.
+export { naira } from "@/lib/plans";
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">

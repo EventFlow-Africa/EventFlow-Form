@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import DesignLockNote from "@/components/workspace/DesignLockNote";
 import StartOptions from "@/components/workspace/StartOptions";
 import WorkspaceTemplates from "@/components/workspace/WorkspaceTemplates";
 
@@ -19,7 +21,9 @@ export default function CreateFormPage() {
           Start from a template
         </h2>
         <p className="mt-2 text-base text-[#5b6478]">Ready-made structures you can customise in this builder.</p>
-
+                <Suspense fallback={null}>
+          <DesignLockNote />
+        </Suspense>
         <div className="mt-8">
           <WorkspaceTemplates />
         </div>
