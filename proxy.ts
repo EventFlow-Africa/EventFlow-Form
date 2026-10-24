@@ -15,8 +15,20 @@ const SLUG_PATH = /^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/;
 
 export function proxy(request: NextRequest) {
   const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0].trim();
-  if (!isCustomHost(host)) return NextResponse.next();
-
+  if (!isCustomHost(host)) {
+    // Our own address: send signed-out visitors of the admin area to the admin login.
+    // Only checks that a session cookie exists. requireAdmin() does the real check.
+    const { pathname } = request.nextUrl;
+    const isAdminPage = pathname === "/admin" || pathname.startsWith("/admin/");
+    const isPublicAdminPage = pathname === "/admin/login" || pathname === "/admin/accept";
+    if (isAdminPage && !isPublicAdminPage && !request.cookies.get("__session")?.value) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/admin/login";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next();
+  }
   const { pathname } = request.nextUrl;
   if (ALLOWED_FILES.includes(pathname) || ALLOWED_PREFIXES.some((p) => pathname.startsWith(p))) return NextResponse.next();
   
