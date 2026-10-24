@@ -6,7 +6,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { signInWithEmail, signInWithProvider, type Provider } from "@/lib/auth-client";
 import { Field, FormError, SocialButtons, useAuthContext } from "./AuthParts";
@@ -28,6 +28,7 @@ function validate(v: Values): Errors {
 export default function LoginForm() {
   const router = useRouter();
   const { qs } = useAuthContext();
+  const justReset = useSearchParams().get("reset") === "1";
 
   const [values, setValues] = useState<Values>({ email: "", password: "" });
   const [errors, setErrors] = useState<Errors>({});
@@ -81,6 +82,11 @@ export default function LoginForm() {
       </figure>
       <h1 className="font-dela text-3xl font-normal leading-tight text-[#0b1437] sm:text-4xl">Welcome back.</h1>
       <p className="mt-5 text-base text-[#5b6478]">Sign in to pick up where you left off.</p>
+      {justReset && (
+        <p role="status" className="mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+          Your password was changed. Sign in with your new password.
+        </p>
+      )}
 
       <SocialButtons busy={busy} onProvider={onProvider} />
 

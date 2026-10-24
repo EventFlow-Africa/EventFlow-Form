@@ -4,8 +4,6 @@ import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   reauthenticateWithCredential,
-  sendEmailVerification,
-  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -74,13 +72,16 @@ async function startSession(user: User, name?: string) {
 
 /* ---------- sign up / in / out ---------- */
 
-export async function signUpWithEmail(input: { name: string; email: string; password: string }): Promise<void> {
+export async function signUpWithEmail(input: { name: string; email: string; password: string }): Promise<{ needsVerification: boolean }> {
   try {
     const cred = await createUserWithEmailAndPassword(auth, input.email, input.password);
     await setFirebaseDisplayName(cred.user, { displayName: input.name });
-    // Ask them to confirm their email. Best effort: a failure here never blocks sign-up.
-    await sendEmailVerification(cred.user).catch(() => {});
     await startSession(cred.user, input.name);
+    // Our own branded email (sent through Resend by the server). A failure never blocks sign-up:
+    // the "check your inbox" page has a Resend button.
+    const needsVerification = !cred.user.emailVerified;
+    if (needsVerification) await sendVerificationEmail().catch(() => {});
+    return { needsVerification };
   } catch (err) {
     throw friendly(err);
   }
@@ -111,37 +112,36 @@ export async function signOut(): Promise<void> {
   await firebaseSignOut(auth).catch(() => {});
 }
 
-/** Sends a recovery email. Resolves even if there's no such account, so it can't be used to find out who has one. */
+/**
+ * Asks our server to email a reset link (a branded email through Resend). The answer is always the same
+ * whether or not the address has an account, so it can't be used to find out who has one.
+ */
 export async function requestPasswordReset(email: string): Promise<void> {
-  try {
-    await sendPasswordResetEmail(auth, email);
-  } catch (err) {
-    if (err instanceof FirebaseError && err.code === "auth/user-not-found") return;
-    throw friendly(err);
+  const res = await fetch("/api/auth/password-reset", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(data?.error ?? "Couldn't send the email. Please try again.");
   }
 }
 
 /* ---------- email verification ---------- */
 
-/** True when the signed-in account's email is already confirmed (Google accounts always are). */
+/** Asks the server whether this email is confirmed (the server checks Firebase, so it is the truth). */
 export async function isEmailVerified(): Promise<boolean> {
-  await auth.authStateReady();
-  const user = auth.currentUser;
-  if (!user) return false;
-  await user.reload(); // pick up a verification done in another tab or on the phone
-  return user.emailVerified;
+  const res = await fetch("/api/auth/verification/status", { cache: "no-store" });
+  const data = (await res.json().catch(() => null)) as { verified?: boolean } | null;
+  return !!res.ok && !!data?.verified;
 }
 
-/** Sends (or re-sends) the confirmation email to the signed-in person. */
+/** Sends (or re-sends) our confirmation email to the signed-in person. Throws a message that is safe to show. */
 export async function sendVerificationEmail(): Promise<void> {
-  await auth.authStateReady();
-  const user = auth.currentUser;
-  if (!user) throw new Error("Please sign in again, then try once more.");
-  try {
-    await sendEmailVerification(user);
-  } catch (err) {
-    throw friendly(err);
-  }
+  const res = await fetch("/api/auth/verification/send", { method: "POST" });
+  const data = (await res.json().catch(() => null)) as { error?: string } | null;
+  if (!res.ok) throw new Error(data?.error ?? "Couldn't send the email. Please try again.");
 }
 
 /* ---------- not connected yet (Settings page, later) ---------- */
@@ -184,6 +184,8 @@ export async function changePassword(input: { currentPassword: string; newPasswo
   try {
     await updatePassword(user, input.newPassword);
     await startSession(user);
+    // A safety notice by email. Never blocks or fails the password change.
+    void fetch("/api/account/password-changed", { method: "POST" }).catch(() => {});
   } catch (err) {
     throw friendly(err);
   }

@@ -109,3 +109,24 @@ export async function allowEmailTo(email: string, scope = "form-email"): Promise
     return true;
   }
 }
+
+/**
+ * Allows `max` actions per `windowSeconds` for (scope, key), for example ("verify-daily", userId, 5, 86400).
+ * Throws an HttpError(429) with a message safe to show people when the limit is passed.
+ * Unlike the checks above, this does NOT fail open: if the limiter can't run, the action is refused,
+ * because it guards things that send email.
+ */
+export async function rateLimit(
+  scope: string,
+  key: string,
+  max: number,
+  windowSeconds: number,
+  message = "Too many attempts. Please wait a while and try again.",
+): Promise<void> {
+  const result = await hit(`${scope}:${key}`, max, windowSeconds);
+  if (!result.ok) {
+    // Loaded only when needed, so this file and forms-store never import each other at start-up.
+    const { HttpError } = await import("./forms-store");
+    throw new HttpError(429, message);
+  }
+}

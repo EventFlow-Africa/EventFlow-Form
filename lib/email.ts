@@ -24,6 +24,12 @@ export async function sendEmail(input: {
   const from = process.env.EMAIL_FROM;
   if (!key || !from) throw new EmailError("Email sending isn't configured.", true);
 
+  // While developing, EMAIL_DEV_TO sends EVERY email to one address (yours) so real people are never emailed.
+  // It is ignored in production.
+  const devTo = process.env.NODE_ENV !== "production" ? process.env.EMAIL_DEV_TO?.trim() : "";
+  const to = devTo || input.to;
+  const subject = devTo ? `[to: ${input.to}] ${input.subject}` : input.subject;
+
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -34,8 +40,8 @@ export async function sendEmail(input: {
     },
     body: JSON.stringify({
       from,
-      to: [input.to],
-      subject: input.subject,
+      to: [to],
+      subject,
       html: input.html,
       text: input.text,
       ...(input.replyTo ? { reply_to: input.replyTo } : {}),

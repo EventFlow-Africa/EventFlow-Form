@@ -53,8 +53,14 @@ export default function SignupForm() {
 
     setBusy(true);
     try {
-      await signUpWithEmail({ name: values.name.trim(), email: values.email.trim(), password: values.password });
-      finish();
+      const { needsVerification } = await signUpWithEmail({
+        name: values.name.trim(),
+        email: values.email.trim(),
+        password: values.password,
+      });
+      // Email-and-password accounts confirm their email first (we've just sent the link).
+      if (needsVerification) router.push(`/verify-email${qs}`);
+      else finish();
     } catch (err) {
       fail(err);
     } finally {

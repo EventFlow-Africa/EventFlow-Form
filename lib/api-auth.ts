@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { HttpError } from "./forms-store";
 import { getSession } from "./session";
+import { isEmailVerified } from "./verification";
 import { resolveWorkspace, roleAtLeast, type Role } from "./workspace";
 
 export type Authorized = { userId: string; workspaceId: string; role: Role };
@@ -23,6 +24,12 @@ export async function authorize(
 
   const session = await getSession();
   if (!session) return { error: NextResponse.json({ error: "Please sign in again." }, { status: 401 }) };
+
+  // Email-and-password accounts must confirm their email first. Enforced here, so it can't be skipped
+  // by calling the API directly. (/api/auth/* and the public routes don't use this function.)
+  if (!(await isEmailVerified(session.uid))) {
+    return { error: NextResponse.json({ error: "Please confirm your email first." }, { status: 403 }) };
+  }
 
   const { workspaceId, role } = await resolveWorkspace(session.uid);
   if (!roleAtLeast(role, min)) {

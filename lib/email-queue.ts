@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { FieldValue, Timestamp, type DocumentData, type DocumentReference } from "firebase-admin/firestore";
 import { getSequence } from "./automations-store";
 import { EmailError, isEmailConfigured, sendEmail } from "./email";
+import { TEMPLATES } from "./email-templates";
 import { adminDb } from "./firebase-admin";
 import { answerText, type Answers, type FormDoc } from "./form-types";
 import { capabilitiesFor, hasAutomations } from "./plans";
@@ -129,6 +130,44 @@ async function log(job: DocumentData, status: "sent" | "failed" | "cancelled", e
     .catch(() => {});
 }
 
+/** Account emails (verification, welcome and so on) that failed once and are waiting for a retry. */
+async function sendQueuedAccountEmail(ref: DocumentReference, id: string, job: DocumentData): Promise<"sent" | "failed" | "retry"> {
+  const render = (TEMPLATES as Record<string, ((d: never) => { subject: string; text: string; html: string }) | undefined>)[String(job.template)];
+  const done = (status: "sent" | "failed", error = "") =>
+    adminDb
+      .collection("email_log")
+      .add({ kind: job.kind, template: String(job.template), to: job.to, status, error, at: FieldValue.serverTimestamp() })
+      .catch(() => {});
+
+  if (!render) {
+    await ref.delete();
+    await done("failed", "Unknown template");
+    return "failed";
+  }
+  try {
+    const { subject, text, html } = render(job.data as never);
+    await sendEmail({ to: job.to, subject, text, html, replyTo: job.replyTo || undefined, idempotencyKey: id });
+    await ref.delete();
+    await done("sent");
+    return "sent";
+  } catch (err) {
+    const attempts = Number(job.attempts ?? 0) + 1;
+    const permanent = err instanceof EmailError && err.permanent;
+    const message = err instanceof Error ? err.message.slice(0, 300) : "Unknown error";
+    if (permanent || attempts >= 3) {
+      await ref.delete();
+      await done("failed", message);
+      return "failed";
+    }
+    await ref.update({
+      attempts,
+      sendAt: Timestamp.fromMillis(Date.now() + attempts * 15 * MINUTE),
+      lockedUntil: Timestamp.fromMillis(0),
+    });
+    return "retry";
+  }
+}
+
 /** Takes a job for 5 minutes, so two runs can't send the same email. */
 async function claim(ref: DocumentReference): Promise<DocumentData | null> {
   return adminDb.runTransaction(async (tx) => {
@@ -152,6 +191,15 @@ export async function processDueEmails(limit = 20) {
   for (const d of due.docs) {
     const job = await claim(d.ref);
     if (!job) continue;
+
+    // Account emails (kind "tx:...") have no unsubscribe link and ignore the form-respondent suppression list.
+    if (typeof job.kind === "string" && job.kind.startsWith("tx:")) {
+      const outcome = await sendQueuedAccountEmail(d.ref, d.id, job);
+      if (outcome === "sent") sent++;
+      else if (outcome === "failed") failed++;
+      await new Promise((r) => setTimeout(r, 150)); // stay well inside the email provider's request limit
+      continue;
+    }
 
     if (await isSuppressed(job.workspaceId, job.to)) {
       await d.ref.delete();

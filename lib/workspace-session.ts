@@ -1,10 +1,9 @@
-
-
 import { redirect } from "next/navigation";
 import { getFormTotals } from "./forms-store";
 import { getPlan } from "./plans";
 import { getSession } from "./session";
 import { getUserProfile } from "./user-profile";
+import { isEmailVerified } from "./verification";
 import { getWorkspaceContext, type Role } from "./workspace";
 
 export type WorkspaceUser = {
@@ -23,12 +22,15 @@ export type WorkspaceUser = {
 };
 
 /**
- * The signed-in person, for server pages and the sidebar. Sends signed-out visitors to /login
- * and people who haven't finished onboarding to /onboarding, so any page that calls it is protected.
+ * The signed-in person, for server pages and the sidebar. Sends signed-out visitors to /login,
+ * people who haven't confirmed their email to /verify-email, and people who haven't finished
+ * onboarding to /onboarding, so any page that calls it is protected.
  */
 export async function getWorkspaceUser(): Promise<WorkspaceUser> {
   const ctx = await getWorkspaceContext();
   if (!ctx) redirect("/login");
+
+  if (!(await isEmailVerified(ctx.userId))) redirect("/verify-email");
 
   const profile = await getUserProfile(ctx.userId);
   if (!profile?.onboarded) redirect("/onboarding");

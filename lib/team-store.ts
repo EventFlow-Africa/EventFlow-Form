@@ -15,13 +15,6 @@ const ASSIGNABLE: TeamRole[] = ["viewer", "editor", "admin"];
 const WEEK = 7 * 86_400_000;
 const TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
 
-/**
- * When "true", accepting an invitation also needs a verified email on the Firebase account.
- * Leave it off until the app can send people a verification email (see JoinWorkspace), or
- * password sign-ups would be locked out of invitations.
- */
-const REQUIRE_VERIFIED_EMAIL = process.env.REQUIRE_VERIFIED_INVITE_EMAIL === "true";
-
 const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const asRole = (v: unknown): TeamRole => (v === "admin" || v === "editor" || v === "viewer" ? v : "viewer");
 const labelOf = (name: unknown, email: unknown) =>
@@ -127,15 +120,13 @@ export async function revokeInvitationFor(workspaceId: string, id: string) {
 export async function acceptInvitationFor(userId: string, email: string, token: string) {
   if (!TOKEN_RE.test(token)) throw new HttpError(400, "That doesn't look like a valid invitation.");
 
-  // Optional hardening: the email must be verified, and we compare the email stored on the
-  // Firebase account itself (not the one passed in) against the invitation.
-  if (REQUIRE_VERIFIED_EMAIL) {
-    const account = await getAuth().getUser(userId);
-    if (!account.email || !account.emailVerified) {
-      throw new HttpError(403, "Please verify your email address first, then open the invitation link again.");
-    }
-    email = account.email;
+  // Invitations belong to one email address, so that address must be verified. This is checked on the
+  // Firebase account itself (not the email passed in), and it is strict: no date exemption.
+  const account = await getAuth().getUser(userId);
+  if (!account.email || !account.emailVerified) {
+    throw new HttpError(403, "Please verify your email address first, then open the invitation link again.");
   }
+  email = account.email;
 
   const ref = invitations.doc(token);
   const snap = await ref.get();
