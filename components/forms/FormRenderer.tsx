@@ -6,6 +6,8 @@
 
 import { useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
+import Logo from "@/components/Logo";
+import { getDesign } from "@/lib/form-designs";
 import {
   ADDRESS_PARTS,
   FONTS,
@@ -26,7 +28,6 @@ import {
   type FormField,
 } from "@/lib/form-types";
 import { ICONS } from "./field-icons";
-import Logo from "@/components/Logo";
 
 type Props = {
   form: FormDoc;
@@ -38,8 +39,16 @@ type Props = {
   onSubmit?: (answers: Answers, extra?: { website?: string }) => Promise<{ redirectUrl?: string } | void>;
 };
 
+/* Colours come from CSS variables, so a template design can restyle everything. The values after the comma are the standard look. */
+const INK = "text-[color:var(--ef-ink,#0b1437)]";
+const MUTED = "text-[color:var(--ef-muted,#5b6478)]";
+const ERR = "text-[color:var(--ef-error,#dc2626)]";
+const HINT = "text-[color:var(--ef-hint,#b45309)]";
+type CustomCSSProperties = React.CSSProperties & {
+  [key: `--${string}`]: string | number | undefined;
+};
 const inputCls =
-  "h-12 w-full rounded-xl border border-[#e3e8f0] bg-white px-4 text-base text-[#0b1437] outline-none transition placeholder:text-[#9aa3b5] focus:border-[color:var(--accent)] focus:ring-2 focus:ring-black/10 disabled:cursor-not-allowed disabled:bg-[#f3f5fa] disabled:text-[#8a93a6]";
+  "h-12 w-full rounded-xl border border-[color:var(--ef-line,#e3e8f0)] bg-[color:var(--ef-field,#ffffff)] px-4 text-base text-[color:var(--ef-ink,#0b1437)] outline-none transition placeholder:text-[color:var(--ef-placeholder,#9aa3b5)] focus:border-[color:var(--accent)] focus:ring-2 focus:ring-black/10 disabled:cursor-not-allowed disabled:opacity-60";
 
 const NAME_AUTOCOMPLETE = { first: "given-name", middle: "additional-name", last: "family-name" } as const;
 
@@ -92,9 +101,9 @@ type CompositeProps = {
 
 function Caption({ id, label, required }: { id: string; label: string; required: boolean }) {
   return (
-    <label htmlFor={id} className="mt-1.5 block text-xs text-[#5b6478]">
+    <label htmlFor={id} className={`mt-1.5 block text-xs ${MUTED}`}>
       {label}
-      {required && <span className="ml-0.5 text-red-600">*</span>}
+      {required && <span className={`ml-0.5 ${ERR}`}>*</span>}
     </label>
   );
 }
@@ -102,13 +111,13 @@ function Caption({ id, label, required }: { id: string; label: string; required:
 function PartMessage({ error, hint, id }: { error?: string; hint?: string; id: string }) {
   if (error)
     return (
-      <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-600">
+      <p id={`${id}-error`} role="alert" className={`mt-1 text-xs ${ERR}`}>
         {error}
       </p>
     );
   if (hint)
     return (
-      <p role="status" className="mt-1 text-xs text-amber-700">
+      <p role="status" className={`mt-1 text-xs ${HINT}`}>
         {hint}
       </p>
     );
@@ -249,7 +258,12 @@ function AddressField({ f, answers, errors, hints, setPart }: CompositeProps) {
 /* ---------- the form ---------- */
 
 export default function FormRenderer({ form, preview = false, branding = true, onSubmit }: Props) {
+  // A template design only shows on plans with custom branding.
+  const design = branding ? getDesign(form.designId) : null;
   const theme = THEMES[branding ? form.theme : "navy"];
+  const accent = design?.accent ?? theme.accent;
+  const onAccent = design?.onAccent ?? theme.onAccent;
+  const dark = !!design?.dark;
   const font = FONTS[branding ? form.font : "clean"];
   const showBrand = !branding || form.showLogo;
   const logo = branding && isMediaUrl(form.logoUrl) ? form.logoUrl : "";
@@ -416,13 +430,13 @@ export default function FormRenderer({ form, preview = false, branding = true, o
         return (
           <div role="radiogroup" aria-labelledby={`${id}-label`} className="space-y-2">
             {optionsFor(f).map((o) => (
-              <label key={o} className="flex items-center gap-3 text-base text-[#0b1437]">
+              <label key={o} className={`flex items-center gap-3 text-base ${INK}`}>
                 <input
                   type="radio"
                   name={id}
                   checked={text === o}
                   onChange={() => set(f.id, o)}
-                  style={{ accentColor: theme.accent }}
+                  style={{ accentColor: accent }}
                   className="size-4"
                 />
                 {o}
@@ -435,12 +449,12 @@ export default function FormRenderer({ form, preview = false, branding = true, o
         return (
           <div role="group" aria-labelledby={`${id}-label`} className="space-y-2">
             {optionsFor(f).map((o) => (
-              <label key={o} className="flex items-center gap-3 text-base text-[#0b1437]">
+              <label key={o} className={`flex items-center gap-3 text-base ${INK}`}>
                 <input
                   type="checkbox"
                   checked={picked.includes(o)}
                   onChange={() => set(f.id, picked.includes(o) ? picked.filter((x) => x !== o) : [...picked, o])}
-                  style={{ accentColor: theme.accent }}
+                  style={{ accentColor: accent }}
                   className="size-4"
                 />
                 {o}
@@ -477,70 +491,112 @@ export default function FormRenderer({ form, preview = false, branding = true, o
     }
   };
 
-  const a = form.afterSubmit;
+const a = form.afterSubmit;
+
+const wrapperStyle: CustomCSSProperties = {
+  "--accent": accent,
+  ...(design
+    ? {
+        "--ef-ink": design.cardText,
+        "--ef-muted": design.muted,
+        "--ef-line": design.fieldBorder,
+        "--ef-field": design.fieldBg,
+        "--ef-placeholder": dark ? "rgba(255,255,255,0.4)" : "#9aa3b5",
+        "--ef-error": dark ? "#fca5a5" : "#dc2626",
+        "--ef-hint": dark ? "#fcd34d" : "#b45309",
+      }
+    : {}),
+  fontFamily: font.body,
+  ...(dark ? { colorScheme: "dark" as const } : {}),
+  ...(background
+    ? {
+        backgroundImage: `url(${background})`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }
+    : design
+      ? { backgroundColor: design.pageBg }
+      : {}),
+};
+
+
+  const brandLogo = logo ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={logo} alt="" className="h-10 w-auto" />
+  ) : (
+    <Logo tone={design?.headerDark ? "light" : "dark"} href={null} size="md" />
+  );
 
   return (
-    <div
-      style={
-        {
-          "--accent": theme.accent,
-          fontFamily: font.body,
-          ...(background
-            ? { backgroundImage: `url(${background})`, backgroundSize: "cover", backgroundPosition: "center" }
-            : {}),
-        } as React.CSSProperties
-      }
-      className={background ? "rounded-2xl p-4 sm:p-8" : ""}
-    >
-      <div className="overflow-hidden rounded-2xl bg-white shadow-xl shadow-black/5 ring-1 ring-black/5">
+    <div style={wrapperStyle} className={background || design ? "rounded-2xl p-4 sm:p-8" : ""}>
+      <div
+        className="overflow-hidden rounded-2xl shadow-xl shadow-black/5 ring-1 ring-black/5"
+        style={{ backgroundColor: design?.cardBg ?? "#ffffff", color: design?.cardText }}
+      >
         {header && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={header} alt="" className="h-40 w-full object-cover" />
         )}
 
+        {/* Header band from the template design */}
+        {design && (
+          <div style={{ background: design.headerBg, color: design.headerText }} className="px-6 py-8 sm:px-10 sm:py-10">
+            {(showBrand || logo) && <div className="mb-6">{brandLogo}</div>}
+            {form.kicker && <p className="text-xs font-semibold uppercase tracking-wider opacity-80">{form.kicker}</p>}
+            {form.tagline && <p className="mt-2 text-[11px] font-bold uppercase tracking-wider opacity-70">{form.tagline}</p>}
+            <h1 className="mt-2 text-3xl font-semibold leading-tight sm:text-4xl" style={{ fontFamily: font.heading }}>
+              {form.title || "Untitled form"}
+            </h1>
+            {form.description && <p className="mt-3 text-base opacity-85">{form.description}</p>}
+          </div>
+        )}
+
         <div className="p-6 sm:p-10">
-                    {(showBrand || logo) && (
-            <div className="mb-8">
-              {logo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={logo} alt="" className="h-10 w-auto" />
-              ) : (
-                <Logo tone="dark" href={null} size="md" />
-              )}
-            </div>
-          )}
+          {!design && (showBrand || logo) && <div className="mb-8">{brandLogo}</div>}
 
           {done ? (
             <div role="status" className="py-6 text-center">
-              <CheckCircle2 className="mx-auto size-12" style={{ color: theme.accent }} aria-hidden />
-              <h2 className="mt-5 text-3xl font-semibold text-[#0b1437]" style={{ fontFamily: font.heading }}>
+              <CheckCircle2 className="mx-auto size-12" style={{ color: accent }} aria-hidden />
+              <h2 className={`mt-5 text-3xl font-semibold ${INK}`} style={{ fontFamily: font.heading }}>
                 {a.heading || "Thank you!"}
               </h2>
-              <p className="mt-3 text-base text-[#5b6478]">{a.message}</p>
-              {a.nextStep && <p className="mt-4 text-base font-medium text-[#0b1437]">{a.nextStep}</p>}
-              {note && <p className="mx-auto mt-6 max-w-md rounded-lg bg-[#eaf0fd] px-4 py-3 text-sm text-[#14246b]">{note}</p>}
+              <p className={`mt-3 text-base ${MUTED}`}>{a.message}</p>
+              {a.nextStep && <p className={`mt-4 text-base font-medium ${INK}`}>{a.nextStep}</p>}
+              {note && (
+                <p
+                  className={`mx-auto mt-6 max-w-md rounded-lg px-4 py-3 text-sm ${
+                    dark ? "bg-white/10 text-white" : "bg-[#eaf0fd] text-[#14246b]"
+                  }`}
+                >
+                  {note}
+                </p>
+              )}
               {preview && (
-                <button type="button" onClick={reset} className="mt-6 text-sm font-medium text-[#14246b] underline">
+                <button type="button" onClick={reset} className="mt-6 text-sm font-medium underline" style={{ color: accent }}>
                   Fill it out again
                 </button>
               )}
             </div>
           ) : (
             <form noValidate onSubmit={submit}>
-              <h1 className="text-3xl font-semibold leading-tight text-[#0b1437] sm:text-4xl" style={{ fontFamily: font.heading }}>
-                {form.title || "Untitled form"}
-              </h1>
-              {form.description && <p className="mt-3 text-base text-[#5b6478]">{form.description}</p>}
+              {!design && (
+                <>
+                  <h1 className={`text-3xl font-semibold leading-tight sm:text-4xl ${INK}`} style={{ fontFamily: font.heading }}>
+                    {form.title || "Untitled form"}
+                  </h1>
+                  {form.description && <p className={`mt-3 text-base ${MUTED}`}>{form.description}</p>}
+                </>
+              )}
 
-              <div className="mt-8 space-y-6">
+              <div className={`${design ? "" : "mt-8 "}space-y-6`}>
                 {form.fields.map((f) => {
                   if (f.type === "heading") {
                     return (
                       <div key={f.id} className="pt-2">
-                        <h2 className="text-xl font-semibold text-[#0b1437]" style={{ fontFamily: font.heading }}>
+                        <h2 className={`text-xl font-semibold ${INK}`} style={{ fontFamily: font.heading }}>
                           {f.label}
                         </h2>
-                        {f.description && <p className="mt-1 text-sm text-[#5b6478]">{f.description}</p>}
+                        {f.description && <p className={`mt-1 text-sm ${MUTED}`}>{f.description}</p>}
                       </div>
                     );
                   }
@@ -548,9 +604,9 @@ export default function FormRenderer({ form, preview = false, branding = true, o
                   const Icon = ICONS[f.type];
                   const title = (
                     <span className="inline-flex items-center gap-2">
-                      {form.showIcons && <Icon className="size-4 shrink-0" style={{ color: theme.accent }} aria-hidden />}
+                      {form.showIcons && <Icon className="size-4 shrink-0" style={{ color: accent }} aria-hidden />}
                       {f.label}
-                      {f.required && <span className="text-red-600">*</span>}
+                      {f.required && <span className={ERR}>*</span>}
                     </span>
                   );
                   const composite = f.type === "name" || f.type === "address";
@@ -558,15 +614,15 @@ export default function FormRenderer({ form, preview = false, branding = true, o
                   return (
                     <div key={f.id}>
                       {composite ? (
-                        <p id={`q-${f.id}-label`} className="mb-2 text-base font-medium text-[#0b1437]">
+                        <p id={`q-${f.id}-label`} className={`mb-2 text-base font-medium ${INK}`}>
                           {title}
                         </p>
                       ) : (
-                        <label id={`q-${f.id}-label`} htmlFor={`q-${f.id}`} className="mb-2 block text-base font-medium text-[#0b1437]">
+                        <label id={`q-${f.id}-label`} htmlFor={`q-${f.id}`} className={`mb-2 block text-base font-medium ${INK}`}>
                           {title}
                         </label>
                       )}
-                      {f.description && <p className="-mt-1 mb-2 text-sm text-[#5b6478]">{f.description}</p>}
+                      {f.description && <p className={`-mt-1 mb-2 text-sm ${MUTED}`}>{f.description}</p>}
 
                       {f.type === "name" ? (
                         <NameField f={f} answers={answers} errors={errors} hints={hints} setPart={setPart} />
@@ -576,11 +632,11 @@ export default function FormRenderer({ form, preview = false, branding = true, o
                         <>
                           {simpleControl(f)}
                           {errors[f.id] ? (
-                            <p id={`q-${f.id}-error`} role="alert" className="mt-1.5 text-sm text-red-600">
+                            <p id={`q-${f.id}-error`} role="alert" className={`mt-1.5 text-sm ${ERR}`}>
                               {errors[f.id]}
                             </p>
                           ) : hints[f.id] ? (
-                            <p role="status" className="mt-1.5 text-xs text-amber-700">
+                            <p role="status" className={`mt-1.5 text-xs ${HINT}`}>
                               {hints[f.id]}
                             </p>
                           ) : null}
@@ -603,7 +659,10 @@ export default function FormRenderer({ form, preview = false, branding = true, o
               )}
 
               {error && (
-                <p role="alert" className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                <p
+                  role="alert"
+                  className={`mt-6 rounded-lg px-4 py-3 text-sm ${dark ? "bg-red-500/15 text-red-200" : "bg-red-50 text-red-700"}`}
+                >
                   {error}
                 </p>
               )}
@@ -611,13 +670,13 @@ export default function FormRenderer({ form, preview = false, branding = true, o
               <button
                 type="submit"
                 disabled={busy}
-                style={{ backgroundColor: theme.accent, color: theme.onAccent }}
+                style={{ backgroundColor: accent, color: onAccent }}
                 className="mt-8 inline-flex h-14 items-center rounded-xl px-8 text-base font-medium shadow-md transition hover:opacity-90 disabled:opacity-60"
               >
                 {busy ? "Sending…" : form.submitText || "Submit"}
               </button>
 
-              {showBrand && <p className="mt-8 text-sm text-[#5b6478]">Powered by EventFlow Forms</p>}
+              {showBrand && <p className={`mt-8 text-sm ${MUTED}`}>Powered by EventFlow Forms</p>}
             </form>
           )}
         </div>

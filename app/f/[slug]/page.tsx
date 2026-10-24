@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import PublicForm from "@/components/forms/PublicForm";
 import { isCustomHost } from "@/lib/domain-host";
 import { domainServesSlug } from "@/lib/domains";
+import { getDesign } from "@/lib/form-designs";
 import { getPublicForm } from "@/lib/forms-store";
 import { canEmbedFormSlug } from "@/lib/plan-guard";
 
@@ -12,6 +13,17 @@ export const metadata: Metadata = {
   title: "Form | EventFlow Forms",
   robots: { index: false },
 };
+
+const DEFAULT_BG = "#f6f8fc";
+
+/** The full-page background and the centred column. A template design changes the colour. */
+function Page({ background = DEFAULT_BG, children }: { background?: string; children: React.ReactNode }) {
+  return (
+    <main className="min-h-screen px-4 py-10 sm:py-16" style={{ backgroundColor: background }}>
+      <div className="mx-auto w-full max-w-[44rem]">{children}</div>
+    </main>
+  );
+}
 
 /** Shown inside an iframe on another website when the form's owner is on a plan without embedding. */
 function NotEmbeddable({ slug }: { slug: string }) {
@@ -43,7 +55,11 @@ async function FormContent({ params }: { params: Promise<{ slug: string }> }) {
   const site = h.get("sec-fetch-site");
   const framed = dest === "iframe" || dest === "frame" || dest === "embed" || dest === "object";
   if (framed && site !== "same-origin" && !(await canEmbedFormSlug(slug))) {
-    return <NotEmbeddable slug={slug} />;
+    return (
+      <Page>
+        <NotEmbeddable slug={slug} />
+      </Page>
+    );
   }
 
   // On a customer's own domain, only show forms that belong to the workspace that owns that domain,
@@ -59,25 +75,30 @@ async function FormContent({ params }: { params: Promise<{ slug: string }> }) {
   // A draft (or unpublished) form shows its closed message instead of questions.
   if (form.status !== "published") {
     return (
-      <div className="rounded-2xl bg-white p-8 text-center shadow-xl shadow-black/5 ring-1 ring-black/5 sm:p-12">
-        <h1 className="text-2xl font-semibold text-[#0b1437]">{form.title || "This form"}</h1>
-        <p className="mt-4 text-base text-[#5b6478]">{form.closedMessage}</p>
-        <p className="mt-8 text-sm text-[#5b6478]">Powered by EventFlow Forms</p>
-      </div>
+      <Page>
+        <div className="rounded-2xl bg-white p-8 text-center shadow-xl shadow-black/5 ring-1 ring-black/5 sm:p-12">
+          <h1 className="text-2xl font-semibold text-[#0b1437]">{form.title || "This form"}</h1>
+          <p className="mt-4 text-base text-[#5b6478]">{form.closedMessage}</p>
+          <p className="mt-8 text-sm text-[#5b6478]">Powered by EventFlow Forms</p>
+        </div>
+      </Page>
     );
   }
 
-  return <PublicForm form={form} branding={branding} />;
+  // Template designs only show on plans with custom branding, even if one is stored on the form.
+  const design = branding ? getDesign(form.designId) : null;
+
+  return (
+    <Page background={design?.pageBg ?? DEFAULT_BG}>
+      <PublicForm form={form} branding={branding} />
+    </Page>
+  );
 }
 
 export default function PublicFormPage({ params }: { params: Promise<{ slug: string }> }) {
   return (
-    <main className="min-h-screen bg-[#f6f8fc] px-4 py-10 sm:py-16">
-      <div className="mx-auto w-full max-w-[44rem]">
-        <Suspense fallback={null}>
-          <FormContent params={params} />
-        </Suspense>
-      </div>
-    </main>
+    <Suspense fallback={<main className="min-h-screen bg-[#f6f8fc]" />}>
+      <FormContent params={params} />
+    </Suspense>
   );
 }
