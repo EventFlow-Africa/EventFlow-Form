@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import PublicForm from "@/components/forms/PublicForm";
+import { isCustomHost } from "@/lib/domain-host";
+import { domainServesSlug } from "@/lib/domains";
 import { getPublicForm } from "@/lib/forms-store";
 import { canEmbedFormSlug } from "@/lib/plan-guard";
 
@@ -43,6 +45,11 @@ async function FormContent({ params }: { params: Promise<{ slug: string }> }) {
   if (framed && site !== "same-origin" && !(await canEmbedFormSlug(slug))) {
     return <NotEmbeddable slug={slug} />;
   }
+
+  // On a customer's own domain, only show forms that belong to the workspace that owns that domain,
+  // and only while the domain is active and the plan still includes custom domains.
+  const host = (h.get("x-forwarded-host") ?? h.get("host") ?? "").split(",")[0].trim();
+  if (isCustomHost(host) && !(await domainServesSlug(host, slug))) notFound();
 
   const data = await getPublicForm(slug);
   if (!data) notFound();
