@@ -16,12 +16,12 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "EventFlow Forms: Build event forms in minutes",
+  title: "EventFlow Forms: Build digital forms in seconds",
   description:
     "Describe the form you need and EventFlow Forms builds it. Collect registrations, applications and enquiries, then review every response in one place.",
   applicationName: "EventFlow Forms",
   openGraph: {
-    title: "EventFlow Forms: Build event forms in minutes",
+    title: "EventFlow Forms: Build digital forms in seconds",
     description:
       "Describe it, edit it, publish it. Registration, application and enquiry forms for event conveners.",
     type: "website",
