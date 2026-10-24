@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import OverviewView from "@/components/admin/OverviewView";
 import { mockOverview } from "@/components/admin/mock";
+import { requireAdmin } from "@/lib/admin";
 
 export const metadata: Metadata = { title: "Admin · Overview", robots: { index: false, follow: false } };
 
-async function Content() {
+  async function Content() {
+  await requireAdmin();
   // SWAP LATER: const data = await getOverview();  (lib/admin-data.ts)
   return <OverviewView data={mockOverview} />;
 }

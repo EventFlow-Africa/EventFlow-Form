@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle, ArrowLeft, Check, Download, ExternalLink, Eye, Loader2, Rocket, X } from "lucide-react";
 import { exportFormResponses } from "@/lib/csv";
+import { notifyError, toast } from "@/lib/toast";
 import { validateForPublish, type FormDoc, type FormResponse } from "@/lib/form-types";
 import { capabilitiesFor } from "@/lib/plans";
 import { publishForm, saveForm, unpublishForm } from "@/lib/workspace-client";
@@ -102,7 +103,7 @@ export default function FormEditor({ initial }: { initial: FormEditorData }) {
       if (next) {
         const problems = validateForPublish(formRef.current);
         if (problems.length) {
-          setNotice({ kind: "error", title: "Fix these before publishing", items: problems });
+          toast.error(`Fix these before publishing: ${problems.join(" ")}`);
           return;
         }
       }
@@ -118,10 +119,10 @@ export default function FormEditor({ initial }: { initial: FormEditorData }) {
         } else {
           await unpublishForm(formRef.current.id);
           setForm((f) => ({ ...f, status: "draft" }));
-          setNotice({ kind: "ok", title: "Your form is a draft again. It's no longer accepting responses." });
+          toast.success("Your form is a draft again. It's no longer accepting responses.");
         }
       } catch (err) {
-        setNotice({ kind: "error", title: err instanceof Error ? err.message : "Something went wrong. Please try again." });
+        notifyError(err);
       } finally {
         setPublishing(false);
       }

@@ -25,7 +25,7 @@ export default function AdminAcceptView({
     <div className="flex min-h-screen items-center justify-center bg-[#081030] px-4">
       <div className="w-full max-w-sm rounded-2xl bg-white p-8 text-center shadow-xl">
         <div className="flex flex-col items-center">
-          <Logo />
+          <Logo href={null} />
           <span className="mt-3 rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-bold tracking-widest text-[#0b1437]">ADMIN</span>
         </div>
         <h1 className="mt-6 font-dela text-xl text-[#14246b]">Admin invitation</h1>

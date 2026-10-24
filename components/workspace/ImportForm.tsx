@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, FileText, Link2, Upload, X } from "lucide-react";
 import { TYPE_LABEL } from "@/lib/form-types";
+import { notifyError, toast } from "@/lib/toast";
 import { createFormFromDraft, importFormFromSource } from "@/lib/workspace-client";
 import type { FormDraft } from "@/lib/workspace-data";
 import GoogleFormsImport from "./GoogleFormsImport";
@@ -26,36 +27,32 @@ export default function ImportForm() {
   const [link, setLink] = useState("");
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
 
   const [result, setResult] = useState<{ draft: FormDraft; notes: string[] } | null>(null);
   const [title, setTitle] = useState("");
   const [opening, setOpening] = useState(false);
-  const [openError, setOpenError] = useState("");
 
   const choose = (f: File | null | undefined) => {
     if (!f) return;
     if (!ACCEPT.includes(f.type)) {
-      setError("Choose a PNG, JPG, WebP or PDF file.");
+      toast.error("Choose a PNG, JPG, WebP or PDF file.");
       return;
     }
     if (f.size > MAX_BYTES) {
-      setError("That file is over 4 MB. Try a smaller screenshot or fewer pages.");
+      toast.error("That file is over 4 MB. Try a smaller screenshot or fewer pages.");
       return;
     }
-    setError("");
     setFile(f);
   };
 
   const run = async () => {
-    setError("");
     const url = link.trim();
     if (!url && !file && !text.trim()) {
-      setError("Paste a link, upload a file or paste the questions first.");
+      toast.error("Paste a link, upload a file or paste the questions first.");
       return;
     }
     if (url && !/^https:\/\//i.test(url)) {
-      setError("Paste the full link to your form, starting with https://");
+      toast.error("Paste the full link to your form, starting with https://");
       return;
     }
     setBusy(true);
@@ -65,7 +62,7 @@ export default function ImportForm() {
       setResult(r);
       setTitle(r.draft.title);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't import that form. Please try again.");
+      notifyError(err, "Couldn't import that form. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -73,21 +70,18 @@ export default function ImportForm() {
 
   const open = async () => {
     if (!result) return;
-    setOpenError("");
     setOpening(true);
     try {
       const { id } = await createFormFromDraft({ draft: { ...result.draft, title: title.trim() || "Untitled form" } });
       router.push(`/dashboard/forms/${id}`);
     } catch (err) {
-      setOpenError(err instanceof Error ? err.message : "Couldn't create the form. Please try again.");
+      notifyError(err, "Couldn't create the form. Please try again.");
       setOpening(false);
     }
   };
 
   const startOver = () => {
     setResult(null);
-    setOpenError("");
-    setError("");
   };
 
   const step = result ? 1 : 0;
@@ -115,11 +109,10 @@ export default function ImportForm() {
           <GoogleFormsImport
             disabled={busy}
             onImported={(r) => {
-              setError("");
               setResult(r);
               setTitle(r.draft.title);
             }}
-            onError={setError}
+            onError={(m) => toast.error(m)}
           />
 
           {/* Link */}
@@ -139,7 +132,6 @@ export default function ImportForm() {
                 value={link}
                 onChange={(e) => {
                   setLink(e.target.value.slice(0, 2000));
-                  setError("");
                 }}
                 placeholder="https://forms.gle/…"
                 className={`${fieldCls} h-12 pl-12`}
@@ -228,12 +220,6 @@ export default function ImportForm() {
             />
           </div>
 
-          {error && (
-            <p role="alert" className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-              {error}
-            </p>
-          )}
-
           <button
             type="button"
             onClick={run}
@@ -311,12 +297,6 @@ export default function ImportForm() {
                 ))}
               </ul>
             </div>
-          )}
-
-          {openError && (
-            <p role="alert" className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-              {openError}
-            </p>
           )}
 
           <div className="mt-6 flex flex-wrap items-center gap-3">

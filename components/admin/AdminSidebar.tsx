@@ -60,7 +60,7 @@ export default function AdminSidebar({
         {/* Logo + badge */}
         <div className="flex items-start justify-between px-4 pb-3 pt-5">
           <div className="min-w-0">
-            {!narrow && <Logo tone="light" />}
+            {!narrow && <Logo tone="light" href="/admin" />}
             <span
               className={[
                 "mt-2 inline-block rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-bold tracking-widest text-[#0b1437]",

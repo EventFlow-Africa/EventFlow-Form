@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, ArrowUp, Hammer, Loader2, MessageSquare, Mic, RotateCcw, Square, X } from "lucide-react";
 import { TYPE_LABEL } from "@/lib/form-types";
 import { blobToWav16k } from "@/lib/audio-wav";
+import { notifyError, toast } from "@/lib/toast";
 import { createFormFromDraft, resetBuilder, sendBuilderMessage } from "@/lib/workspace-client";
 import type { BuilderConversation, BuilderMessage, FormDraft } from "@/lib/workspace-data";
 
@@ -38,12 +39,10 @@ function formatTime(total: number) {
 function DraftCard({
   draft,
   opening,
-  error,
   onOpen,
 }: {
   draft: FormDraft;
   opening: boolean;
-  error?: string;
   onOpen: () => void;
 }) {
   return (
@@ -76,11 +75,6 @@ function DraftCard({
         </button>
         <span className="text-sm text-[#5b6478]">Ask for changes below to refine it first.</span>
       </div>
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-red-600">
-          {error}
-        </p>
-      )}
     </div>
   );
 }
@@ -99,16 +93,12 @@ export default function AiBuilder({
   const [messages, setMessages] = useState<BuilderMessage[]>(initial.messages);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [retryText, setRetryText] = useState("");
   const [openingId, setOpeningId] = useState<string | null>(null);
-  const [openError, setOpenError] = useState<{ id: string; text: string } | null>(null);
   const [mode, setMode] = useState<BuilderMode>("build");
 
   // voice note
   const [voice, setVoice] = useState<VoiceState>("idle");
   const [seconds, setSeconds] = useState(0);
-  const [voiceError, setVoiceError] = useState("");
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -132,7 +122,7 @@ export default function AiBuilder({
   // Keep the newest message in view.
   useEffect(() => {
     if (started) endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, busy, error, started]);
+  }, [messages, busy, started]);
 
   /* ----- voice note ----- */
 
@@ -185,7 +175,7 @@ export default function AiBuilder({
       setInput((prev) => `${prev.trim() ? `${prev.trimEnd()} ` : ""}${data.text}`.slice(0, MAX));
       textareaRef.current?.focus();
     } catch (err) {
-      setVoiceError(err instanceof Error ? err.message : "Couldn't turn that recording into text.");
+      notifyError(err, "Couldn't turn that recording into text.");
     } finally {
       setVoice("idle");
     }
@@ -203,10 +193,9 @@ export default function AiBuilder({
 
   const startRecording = async () => {
     if (busy || voiceBusy) return;
-    setVoiceError("");
 
     if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setVoiceError("Voice notes aren't supported in this browser. You can type your request instead.");
+      toast.error("Voice notes aren't supported in this browser. You can type your request instead.");
       return;
     }
 
@@ -214,7 +203,7 @@ export default function AiBuilder({
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      setVoiceError("We couldn't use your microphone. Allow microphone access in your browser, then try again.");
+      toast.error("We couldn't use your microphone. Allow microphone access in your browser, then try again.");
       return;
     }
 
@@ -227,7 +216,7 @@ export default function AiBuilder({
       recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
     } catch {
       stream.getTracks().forEach((t) => t.stop());
-      setVoiceError("Voice notes aren't supported in this browser. You can type your request instead.");
+      toast.error("Voice notes aren't supported in this browser. You can type your request instead.");
       return;
     }
 
@@ -263,17 +252,13 @@ export default function AiBuilder({
 
   /* ----- chat ----- */
 
-  const send = async (raw: string, alreadyShown = false) => {
+  const send = async (raw: string) => {
     const message = raw.trim();
     if (!message || busy || voiceBusy) return;
 
-    if (!alreadyShown) {
-      setMessages((m) => [...m, { id: crypto.randomUUID(), role: "user", text: message }]);
-    }
+    const userId = crypto.randomUUID();
+    setMessages((m) => [...m, { id: userId, role: "user", text: message }]);
     setInput("");
-    setError("");
-    setVoiceError("");
-    setRetryText("");
     setBusy(true);
 
     try {
@@ -281,8 +266,10 @@ export default function AiBuilder({
       setConversationId(cid);
       setMessages((m) => [...m, reply]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
-      setRetryText(message);
+      // Take the message back out of the chat and into the box, so nothing is lost and it can be sent again.
+      setMessages((m) => m.filter((x) => x.id !== userId));
+      setInput(message);
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -290,13 +277,12 @@ export default function AiBuilder({
 
   const openDraft = async (msg: BuilderMessage) => {
     if (!msg.draft) return;
-    setOpenError(null);
     setOpeningId(msg.id);
     try {
       const { id } = await createFormFromDraft({ conversationId, draft: msg.draft });
       router.push(`/dashboard/forms/${id}`);
     } catch (err) {
-      setOpenError({ id: msg.id, text: err instanceof Error ? err.message : "Couldn't create the form. Please try again." });
+      notifyError(err, "Couldn't create the form. Please try again.");
       setOpeningId(null);
     }
   };
@@ -304,17 +290,13 @@ export default function AiBuilder({
   const startOver = async () => {
     if (busy || voiceBusy) return;
     if (!window.confirm("Start a new conversation? This one will be cleared. Forms you've already created stay as they are.")) return;
-    setError("");
-    setVoiceError("");
     try {
       await resetBuilder();
       setMessages([]);
       setConversationId(undefined);
-      setRetryText("");
-      setOpenError(null);
       setInput("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't start a new conversation.");
+      notifyError(err, "Couldn't start a new conversation.");
     }
   };
 
@@ -378,12 +360,6 @@ export default function AiBuilder({
         }
         className="block w-full resize-none bg-transparent text-lg text-[#0b1437] outline-none placeholder:text-[#8a93a6]"
       />
-
-      {voiceError && (
-        <p role="alert" className="mt-2 text-sm text-red-600">
-          {voiceError}
-        </p>
-      )}
 
       <div className="mt-3 flex items-center justify-between gap-4">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
@@ -512,7 +488,6 @@ export default function AiBuilder({
                     <DraftCard
                       draft={m.draft}
                       opening={openingId === m.id}
-                      error={openError?.id === m.id ? openError.text : undefined}
                       onOpen={() => openDraft(m)}
                     />
                   )}
@@ -529,30 +504,7 @@ export default function AiBuilder({
             </li>
           )}
 
-          {error && (
-            <li>
-              <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-                {error}
-                {retryText && (
-                  <button type="button" onClick={() => send(retryText, true)} className="ml-3 font-semibold underline">
-                    Try again
-                  </button>
-                )}
-              </div>
-            </li>
-          )}
         </ol>
-      )}
-
-      {!started && error && (
-        <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-          {retryText && (
-            <button type="button" onClick={() => send(retryText, true)} className="ml-3 font-semibold underline">
-              Try again
-            </button>
-          )}
-        </p>
       )}
 
       <div className={started ? "sticky bottom-4 mt-8" : "mt-12"}>{composer}</div>

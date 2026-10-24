@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import WorkspaceShell from "@/components/workspace/WorkspaceShell";
+import Toaster from "@/components/ui/Toaster";
 import { getWorkspaceUser } from "@/lib/workspace-session";
 
 export const metadata: Metadata = {
@@ -26,6 +27,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <Suspense fallback={<ShellSkeleton />}>
       <AuthedShell>{children}</AuthedShell>
+      <Toaster />
     </Suspense>
   );
 }

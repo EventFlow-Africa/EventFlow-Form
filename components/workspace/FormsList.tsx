@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, LayoutGrid, List, MoreHorizontal, Plus, Search } from "lucide-react";
+import { notifyError, toast } from "@/lib/toast";
 import { deleteForm, duplicateForm } from "@/lib/workspace-client";
 import type { FormListItem, FormStatus } from "@/lib/workspace-data";
 
@@ -141,7 +142,6 @@ export default function FormsList({
   const [status, setStatus] = useState<"all" | FormStatus>("all");
   const [sort, setSort] = useState<SortKey>("recent");
   const [view, setView] = useState<"list" | "grid">("list");
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   const stats = [
     { label: "Total forms", value: forms.length },
@@ -158,23 +158,22 @@ export default function FormsList({
   }, [forms, query, status, sort]);
 
   const onAction = async (action: MenuAction, f: FormListItem) => {
-    setMessage(null);
     try {
       if (action === "duplicate") {
         const copy = await duplicateForm(f.id);
         setForms((list) => [copy, ...list]);
-        setMessage({ kind: "ok", text: `Duplicated “${f.title}” as a draft.` });
+        toast.success(`Duplicated “${f.title}” as a draft.`);
       } else if (action === "copy" && f.publicUrl) {
         await navigator.clipboard.writeText(f.publicUrl);
-        setMessage({ kind: "ok", text: "Link copied." });
+        toast.success("Link copied.");
       } else if (action === "delete") {
         if (!window.confirm(`Delete “${f.title}”? Its responses will be deleted too. This can't be undone.`)) return;
         await deleteForm(f.id);
         setForms((list) => list.filter((x) => x.id !== f.id));
-        setMessage({ kind: "ok", text: `Deleted “${f.title}”.` });
+        toast.success(`Deleted “${f.title}”.`);
       }
     } catch (err) {
-      setMessage({ kind: "error", text: err instanceof Error ? err.message : "Something went wrong. Please try again." });
+      notifyError(err);
     }
   };
 
@@ -241,13 +240,7 @@ export default function FormsList({
         </div>
       </div>
 
-      <div className="mt-3 min-h-6" aria-live="polite">
-        {message && (
-          <p className={`text-sm font-medium ${message.kind === "ok" ? "text-emerald-700" : "text-red-600"}`}>
-            {message.text}
-          </p>
-        )}
-      </div>
+      <div className="mt-3" />
 
       {/* Empty: no forms at all */}
       {forms.length === 0 && (

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Code2, Copy, Download, Trash2 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { exportFormResponses } from "@/lib/csv";
+import { notifyError, toast } from "@/lib/toast";
 import type { FormDoc, FormResponse } from "@/lib/form-types";
 import type { Capabilities } from "@/lib/plans";
 import { deleteAllResponses, updateFormSlug } from "@/lib/workspace-client";
@@ -51,15 +52,12 @@ export default function SettingsTab({
 }: Props) {
   const live = form.status === "published";
   const [slug, setSlug] = useState(form.slug);
-  const [slugError, setSlugError] = useState("");
   const [slugBusy, setSlugBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [embedOpen, setEmbedOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
 
-  const say = (kind: "ok" | "error", text: string) => setMessage({ kind, text });
+  const say = (kind: "ok" | "error", text: string) => (kind === "ok" ? toast.success(text) : toast.error(text));
   const slugValid = SLUG_RE.test(slug) && slug.length >= 3 && slug.length <= 60;
 
   const copy = async (value: string, done = "Copied.") => {
@@ -72,9 +70,8 @@ export default function SettingsTab({
   };
 
   const saveSlug = async () => {
-    setSlugError("");
     if (!slugValid) {
-      setSlugError("Use 3–60 letters, numbers and single hyphens.");
+      toast.error("Use 3–60 letters, numbers and single hyphens.");
       return;
     }
     setSlugBusy(true);
@@ -84,7 +81,7 @@ export default function SettingsTab({
       setSlug(res.slug);
       say("ok", "Link updated. Anyone using the old link will need the new one.");
     } catch (err) {
-      setSlugError(err instanceof Error ? err.message : "Couldn't update the link.");
+      notifyError(err, "Couldn't update the link.");
     } finally {
       setSlugBusy(false);
     }
@@ -93,7 +90,6 @@ export default function SettingsTab({
   const embedCode = `<iframe src="${form.publicUrl}" width="100%" height="700" style="border:0;" title="${(form.title || "Form").replace(/"/g, "&quot;")}" loading="lazy"></iframe>`;
 
   const confirmDelete = async () => {
-    setDeleteError("");
     setDeleting(true);
     try {
       await deleteAllResponses(form.id);
@@ -101,7 +97,7 @@ export default function SettingsTab({
       setDeleteOpen(false);
       say("ok", "All responses were deleted.");
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : "Couldn't delete the responses.");
+      notifyError(err, "Couldn't delete the responses.");
     } finally {
       setDeleting(false);
     }
@@ -109,12 +105,6 @@ export default function SettingsTab({
 
   return (
     <div>
-      <div aria-live="polite" className="mb-4 min-h-6">
-        {message && (
-          <p className={`text-sm font-medium ${message.kind === "ok" ? "text-emerald-700" : "text-red-600"}`}>{message.text}</p>
-        )}
-      </div>
-
       <Section title="General" description="Basic information about this form.">
         <TextInput label="Form name" value={form.title} onChange={(e) => update((f) => ({ ...f, title: e.target.value }))} />
         <TextArea
@@ -150,10 +140,7 @@ export default function SettingsTab({
                 value={slug}
                 onChange={(e) => {
                   setSlug(cleanSlug(e.target.value));
-                  setSlugError("");
                 }}
-                aria-invalid={!!slugError}
-                aria-describedby={slugError ? "slug-error" : undefined}
                 className="h-12 w-full min-w-0 rounded-xl bg-transparent px-1 pr-4 text-[15px] text-[#0b1437] outline-none"
               />
             </div>
@@ -166,11 +153,6 @@ export default function SettingsTab({
               {slugBusy ? "Updating…" : "Update link"}
             </button>
           </div>
-          {slugError && (
-            <p id="slug-error" role="alert" className="mt-1.5 text-xs text-red-600">
-              {slugError}
-            </p>
-          )}
         </div>
       </Section>
 
@@ -248,11 +230,6 @@ export default function SettingsTab({
           description={`This permanently deletes ${responses.length} ${responses.length === 1 ? "response" : "responses"}. You can export them first. This can't be undone.`}
           onClose={() => setDeleteOpen(false)}
         >
-          {deleteError && (
-            <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-              {deleteError}
-            </p>
-          )}
           <div className="flex flex-wrap gap-3">
             <button type="button" onClick={() => exportFormResponses(form, responses)} className={buttonOutline}>
               <Download className="size-4" aria-hidden /> Export first

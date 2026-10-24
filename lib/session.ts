@@ -3,8 +3,7 @@ import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { adminAuth } from "./firebase-admin";
 
-export type Session = { uid: string; email: string; picture?: string };
-
+export type Session = { uid: string; email: string; picture?: string; authTime: number };
 /**
  * Who is signed in, or null. Call it from server code only.
  * With cacheComponents on, pages must call it inside a <Suspense> boundary.
@@ -22,6 +21,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
       uid: decoded.uid,
       email: decoded.email ?? "",
       picture: typeof decoded.picture === "string" ? decoded.picture : undefined,
+      authTime: decoded.auth_time,
     };
   } catch {
     return null;
