@@ -19,7 +19,6 @@ export async function POST(request: Request) {
   // If the email can't be sent, give the limits back, so a failed try doesn't lock the person out for a minute.
   const giveBack = async () => {
     if (!limited) return;
-    await rateLimitRefund("verify-cooldown", session.uid);
     await rateLimitRefund("verify-daily", session.uid);
   };
 
@@ -28,8 +27,9 @@ export async function POST(request: Request) {
     if (!user.email) return NextResponse.json({ error: "This account has no email address." }, { status: 400 });
     if (user.emailVerified) return NextResponse.json({ verified: true });
 
-    await rateLimit("verify-cooldown", session.uid, 1, 60, "Please wait a minute before asking for another email.");
-    await rateLimit("verify-daily", session.uid, 5, 86_400, "You've asked for too many emails today. Please try again tomorrow.");
+    // No waiting time between emails. Only a high daily ceiling stays, to protect your email quota from abuse.
+    // To remove even that, delete the next line (and the rateLimitRefund line above).
+    await rateLimit("verify-daily", session.uid, 30, 86_400, "You've asked for too many emails today. Please try again tomorrow.");
     limited = true;
 
     // The code comes from Firebase, but only the code goes into OUR link and our page.

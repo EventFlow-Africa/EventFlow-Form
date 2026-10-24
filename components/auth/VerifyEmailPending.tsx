@@ -8,7 +8,7 @@ import { MailCheck } from "lucide-react";
 import { isEmailVerified, sendVerificationEmail, signOut } from "@/lib/auth-client";
 import { toast } from "@/lib/toast";
 
-const COOLDOWN = 60;
+const COOLDOWN = 10; // seconds the button waits after a send, only to stop double clicks
 const CHECK_EVERY_MS = 5_000;
 const CHECK_FOR_MS = 10 * 60_000;
 /** Only these are passed along to the next page. */
