@@ -16,7 +16,7 @@ async function ContactsContent() {
         People behind the responses.
       </h1>
       <p className="mt-4 text-lg text-[#5b6478]">
-        Real details collected through your forms. One place to stay connected.
+        The most important details only collected through your forms.
       </p>
 
       <div className="mt-10">
