@@ -5,7 +5,9 @@
   Place at: components/auth/AuthParts.tsx
 */
 
+import { useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 import { getTemplate } from "@/lib/templates";
 import type { Provider } from "@/lib/auth-client";
 
@@ -45,6 +47,7 @@ export function Field({
   label,
   error,
   action,
+  type,
   ...props
 }: {
   id: string;
@@ -53,6 +56,21 @@ export function Field({
   /** Optional element on the right of the label, e.g. "Forgot password?" */
   action?: React.ReactNode;
 } & React.InputHTMLAttributes<HTMLInputElement>) {
+  // Every password field gets a show / hide eye button.
+  const isPassword = type === "password";
+  const [visible, setVisible] = useState(false);
+
+  const input = (
+    <input
+      id={id}
+      type={isPassword && visible ? "text" : type}
+      aria-invalid={!!error}
+      aria-describedby={error ? `${id}-error` : undefined}
+      className={`${inputCls} ${isPassword ? "pr-12" : ""}`}
+      {...props}
+    />
+  );
+
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
@@ -61,13 +79,25 @@ export function Field({
         </label>
         {action}
       </div>
-      <input
-        id={id}
-        aria-invalid={!!error}
-        aria-describedby={error ? `${id}-error` : undefined}
-        className={inputCls}
-        {...props}
-      />
+
+      {isPassword ? (
+        <div className="relative">
+          {input}
+          <button
+            type="button"
+            onClick={() => setVisible((v) => !v)}
+            aria-label={visible ? "Hide password" : "Show password"}
+            aria-pressed={visible}
+            title={visible ? "Hide password" : "Show password"}
+            className="absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-md text-[#5b6478] transition hover:text-[#0b1437] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14246b]/30"
+          >
+            {visible ? <EyeOff className="size-[18px]" aria-hidden /> : <Eye className="size-[18px]" aria-hidden />}
+          </button>
+        </div>
+      ) : (
+        input
+      )}
+
       {error && (
         <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs text-red-600">
           {error}
