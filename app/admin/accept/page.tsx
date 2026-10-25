@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import AcceptClient from "./AcceptClient";
 import { getAdminContext } from "@/lib/admin";
-import { getSession } from "@/lib/session";
+import { getAdminSession as getSession } from "@/lib/admin-session";
 
 export const metadata: Metadata = { title: "Admin invitation", robots: { index: false, follow: false } };
 

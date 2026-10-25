@@ -4,12 +4,9 @@ import { notFound, redirect } from "next/navigation";
 import { adminDb } from "./firebase-admin";
 import { HttpError } from "./forms-store";
 import { FieldValue } from "firebase-admin/firestore";
-import { getSession, type Session } from "./session";
+import type { Session } from "./session";
+import { getAdminSession as getSession } from "./admin-session";
 
-// NOTE (custom domains): when proxy.ts is added for customer custom domains, it must
-// return 404 for /admin and /api/admin on any host that is not the main app host.
-// NOTE (rate limiting): Firebase already throttles sign-in attempts. If the host offers
-// rate limiting, add it on /admin/login and /api/admin/me too.
 
 export type AdminRole = "super_admin" | "admin";
 export type AdminContext = {

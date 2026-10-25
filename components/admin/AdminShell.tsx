@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { Menu } from "lucide-react";
-import { signOut } from "@/lib/auth-client";
 import AdminSidebar from "./AdminSidebar";
+import { signOutAdmin } from "@/lib/admin-auth-client";
 
 type Props = {
   admin: { name: string; email: string; role: "super_admin" | "admin" };
@@ -15,9 +15,7 @@ export default function AdminShell({ admin, children }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   async function handleSignOut() {
-    // HOOK: wire to `signOut` from lib/auth-client.ts once I've seen that file
-    // (it must also clear the __session cookie). Then go to /admin/login.
-    await signOut(); // clears the __session cookie and the Firebase sign-in
+    await signOutAdmin(); // clears the __session cookie and the Firebase sign-in
     window.location.href = "/admin/login";
   }
 
