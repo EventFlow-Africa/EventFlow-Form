@@ -136,7 +136,7 @@ export function capabilitiesFor(planId: string): Capabilities {
 }
 
 /** Email sequences are included from Creator upwards. */
-export const hasAutomations = (planId: string) => ["creator", "influencer"].includes(planId);
+export const hasAutomations = (planId: string) => ["influencer"].includes(planId);
 
 
 /** Embedding forms on other websites is included from Creator upwards. */

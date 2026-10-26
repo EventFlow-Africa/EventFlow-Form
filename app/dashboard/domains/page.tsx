@@ -1,7 +1,4 @@
-/*
-  Place at: app/dashboard/domains/page.tsx
-*/
-
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import DomainsManager from "@/components/workspace/DomainsManager";
 import FeatureLocked from "@/components/workspace/FeatureLocked";
@@ -11,7 +8,7 @@ export const metadata: Metadata = {
   title: "Custom domains | EventFlow Forms",
 };
 
-export default async function DomainsPage() {
+async function DomainsContent() {
   const data = await getDomains();
 
   return (
@@ -30,5 +27,13 @@ export default async function DomainsPage() {
         />
       )}
     </div>
+  );
+}
+
+export default function DomainsPage() {
+  return (
+    <Suspense fallback={null}>
+      <DomainsContent />
+    </Suspense>
   );
 }
