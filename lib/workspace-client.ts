@@ -6,8 +6,9 @@
   message on failure; the UI shows that message.
 */
 
-import type { BuilderMessage, Domain, FormDraft, FormListItem, Invitation, Sequence, TeamRole } from "./workspace-data";
+import type { BuilderMessage, FormDraft, FormListItem, Invitation, Sequence, TeamRole } from "./workspace-data";
 import type { FormDoc, MediaKind } from "./form-types";
+import { toDomain, type DomainItem, type DomainView } from "./domain-types";
 const NOT_CONNECTED = "The workspace isn't connected yet. Add your backend in lib/workspace-client.ts.";
 
 async function request<T>(url: string, method: string, body?: unknown): Promise<T> {
@@ -75,21 +76,19 @@ export async function startUpgrade(_input: {
  * person must create. Validate the hostname and the plan on the server too, and reject
  * hostnames that belong to someone else or to your own app.
  */
-export async function addDomain(_hostname: string): Promise<Domain> {
-  throw new Error(NOT_CONNECTED);
+export async function addDomain(hostname: string): Promise<DomainView> {
+  const item = await request<DomainItem>("/api/domains", "POST", { host: hostname });
+  return toDomain(item);
 }
 
-/**
- * Ask your hosting provider to check the DNS records. Return the updated domain:
- * "active" once verified and HTTPS is issued, otherwise "pending" or "failed" with a
- * readable `error`.
- */
-export async function verifyDomain(_domainId: string): Promise<Domain> {
-  throw new Error(NOT_CONNECTED);
+/** Checks the DNS records. Returns the updated domain: active once verified, otherwise pending or failed with a message. */
+export async function verifyDomain(domainId: string): Promise<DomainView> {
+  const item = await request<DomainItem>(`/api/domains/${encodeURIComponent(domainId)}/verify`, "POST");
+  return toDomain(item);
 }
 
-export async function removeDomain(_domainId: string): Promise<void> {
-  throw new Error(NOT_CONNECTED);
+export async function removeDomain(domainId: string): Promise<void> {
+  await request(`/api/domains/${encodeURIComponent(domainId)}`, "DELETE");
 }
 
 /* ---------- billing ---------- */

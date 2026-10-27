@@ -17,6 +17,8 @@ import type { FormDoc, FormField, FormResponse } from "./form-types";
 import { getSequence } from "./automations-store";
 import { isEmailConfigured } from "./email";
 import { getPlan, hasAutomations } from "./plans";
+import { listDomains } from "./domains";
+import { toDomain } from "./domain-types";
 
 export type FormStatus = "draft" | "published";
 
@@ -154,7 +156,7 @@ export type TeamData = {
 
 /* ---------- custom domains ---------- */
 
-export type DomainStatus = "pending" | "verifying" | "active" | "failed";
+export type DomainStatus = "pending" | "verifying" | "active" | "failed" | "paused";
 
 export type DnsRecord = {
   type: "CNAME" | "A" | "TXT";
@@ -180,9 +182,12 @@ export type DomainsData = {
 };
 
 export async function getDomains(): Promise<DomainsData> {
-  // TODO: load the workspace's domains and set canUse from the plan.
-  // Set canUse to true here to preview the manager.
-  return { canUse: false, domains: [] };
+  const ctx = await getWorkspaceContext();
+  if (!ctx) redirect("/login");
+
+  // Owners and admins manage domains; everyone else sees the page without the controls.
+  const info = await listDomains(ctx.workspaceId);
+  return { canUse: info.allowed, domains: info.domains.map(toDomain) };
 }
 
 /* ---------- billing ---------- */

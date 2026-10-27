@@ -22,6 +22,7 @@ const STATUS: Record<DomainStatus, { label: string; cls: string }> = {
   verifying: { label: "Checking DNS…", cls: "text-[#2a55d4]" },
   active: { label: "Active", cls: "text-emerald-700" },
   failed: { label: "Verification failed", cls: "text-red-600" },
+  paused: { label: "Paused · plan change", cls: "text-[#c9791a]" },
 };
 
 /** "https://Forms.Brand.com/path" -> "forms.brand.com" */
@@ -236,13 +237,13 @@ export default function DomainsManager({ initial }: { initial: Domain[] }) {
                   </div>
                 </div>
 
-                {d.status === "failed" && d.error && (
+                {(d.status === "failed" || d.status === "paused") && d.error && (
                   <p role="alert" className="mt-4 text-sm text-red-600">
                     {d.error}
                   </p>
                 )}
 
-                {d.status !== "active" &&
+                {d.status !== "active" && d.status !== "paused" &&
                   (d.dnsRecords.length > 0 ? (
                     <div className="mt-6">
                       <p className="text-sm font-semibold text-[#0b1437]">Add these records at your domain provider</p>

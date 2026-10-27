@@ -13,8 +13,8 @@ import UpgradeModal from "./UpgradeModal";
 export default function FeatureLocked({
   body,
   feature,
-  planId = "creator",
-  title = "More possibilities with Creator.",
+  planId = "influencer",
+  title = "More possibilities with Influencer.",
 }: {
   /** Sentence under the heading, e.g. "Team access is included with Creator and higher plans. ..." */
   body: string;
@@ -38,7 +38,7 @@ export default function FeatureLocked({
         onClick={() => setOpen(true)}
         className="mt-8 inline-flex h-[52px] items-center gap-2.5 rounded-xl bg-[#14246b] px-6 text-base font-medium text-white shadow-md transition hover:bg-[#0b1437]"
       >
-        Explore Creator <ArrowRight className="size-5" aria-hidden />
+        Explore Influencer <ArrowRight className="size-5" aria-hidden />
       </button>
 
       {open && <UpgradeModal planId={planId} feature={feature} onClose={close} />}

@@ -79,7 +79,7 @@ export const PLANS: Plan[] = [
       "External redirects",
       "Contacts & confirmation email",
       "Conditional redirects & embedding",
-      "Custom domains & email sequences",
+      "Custom domains",
       "Team permissions",
     ],
   },
@@ -135,7 +135,7 @@ export function capabilitiesFor(planId: string): Capabilities {
   };
 }
 
-/** Email sequences are included from Creator upwards. */
+/** Email sequences and automation are included on Influencer only. */
 export const hasAutomations = (planId: string) => ["influencer"].includes(planId);
 
 

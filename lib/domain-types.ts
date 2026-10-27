@@ -22,3 +22,23 @@ export type DomainsInfo = {
   used: number;
   domains: DomainItem[];
 };
+
+/** The shape the Domains screen uses. */
+export type DomainView = {
+  id: string;
+  hostname: string;
+  status: DomainStatus;
+  dnsRecords: DnsRecord[];
+  /** What to tell the person right now */
+  error?: string;
+};
+
+export function toDomain(d: DomainItem): DomainView {
+  return {
+    id: d.host,
+    hostname: d.host,
+    status: d.status,
+    dnsRecords: d.records,
+    error: d.status === "failed" || d.status === "paused" ? d.message : undefined,
+  };
+}
