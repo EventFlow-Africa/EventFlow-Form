@@ -94,7 +94,7 @@ export const TEMPLATES: { [K in keyof TemplateData]: (d: TemplateData[K]) => Ren
         "2. Publish it.",
         "3. Share the link or QR code with the people you want to hear from.",
       ],
-      button: { label: "Open my workspace", url: `${appUrl()}/dashboard` },
+      button: { label: "Create your first form", url: `${appUrl()}/dashboard` },
     }),
 
   passwordReset: ({ name, url }) =>
