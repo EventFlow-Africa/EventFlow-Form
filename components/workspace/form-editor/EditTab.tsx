@@ -268,18 +268,26 @@ function FormPanel({ form, update, caps }: { form: FormDoc; update: Update; caps
           formId={form.id}
           kind="logo"
           label="Logo image"
-          hint="Shown at the top of your form instead of the EventFlow logo."
+          hint={
+            form.headerImageUrl && !form.logoUrl
+              ? "Remove the header image to add a logo."
+              : "Shown at the top of your form instead of the EventFlow logo. You can use a logo or a header image, not both."
+          }
           value={form.logoUrl}
-          disabled={!caps.branding}
+          disabled={!caps.branding || (!!form.headerImageUrl && !form.logoUrl)}
           onChange={(url) => set({ logoUrl: url })}
         />
         <MediaUpload
           formId={form.id}
           kind="header"
           label="Header image"
-          hint="A banner across the top of your form."
+          hint={
+            form.logoUrl && !form.headerImageUrl
+              ? "Remove the logo to add a header image."
+              : "A banner across the full top of your form. Its height follows the image. You can use a header image or a logo, not both."
+          }
           value={form.headerImageUrl}
-          disabled={!caps.branding}
+          disabled={!caps.branding || (!!form.logoUrl && !form.headerImageUrl)}
           onChange={(url) => set({ headerImageUrl: url })}
         />
         <MediaUpload

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { authorize, failure } from "@/lib/api-auth";
-import { removeFormMedia, saveFormMedia } from "@/lib/forms-store";
+import { getFormForEditor, removeFormMedia, saveFormMedia } from "@/lib/forms-store";
 import type { MediaKind } from "@/lib/form-types";
 import { sniffMime } from "@/lib/sniff";
 
@@ -38,6 +38,17 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   }
 
   try {
+    // A form has a logo or a header image, never both.
+    if (kind === "logo" || kind === "header") {
+      const found = await getFormForEditor(auth.workspaceId, id);
+      if (!found) return NextResponse.json({ error: "Form not found." }, { status: 404 });
+      if (kind === "logo" && found.form.headerImageUrl) {
+        return NextResponse.json({ error: "Remove the header image first to add a logo." }, { status: 409 });
+      }
+      if (kind === "header" && found.form.logoUrl) {
+        return NextResponse.json({ error: "Remove the logo first to add a header image." }, { status: 409 });
+      }
+    }
     return NextResponse.json(await saveFormMedia(auth.workspaceId, id, kind as MediaKind, Buffer.from(bytes), mime));
   } catch (err) {
     return failure(err, "Couldn't save the image. Please try again.");

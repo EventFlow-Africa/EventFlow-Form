@@ -269,6 +269,8 @@ export default function FormRenderer({ form, preview = false, branding = true, o
   const logo = branding && isMediaUrl(form.logoUrl) ? form.logoUrl : "";
   const header = branding && isMediaUrl(form.headerImageUrl) ? form.headerImageUrl : "";
   const background = branding && isMediaUrl(form.backgroundImageUrl) ? form.backgroundImageUrl : "";
+  // A header image replaces the logo: when there is one, the top of the form is the image alone.
+  const showTopLogo = !header && (showBrand || !!logo);
 
   const [answers, setAnswers] = useState<Answers>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -535,13 +537,13 @@ const wrapperStyle: CustomCSSProperties = {
       >
         {header && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={header} alt="" className="h-40 w-full object-cover" />
+          <img src={header} alt="" className="block h-auto max-h-80 w-full object-cover" />
         )}
 
         {/* Header band from the template design */}
         {design && (
           <div style={{ background: design.headerBg, color: design.headerText }} className="px-6 py-8 sm:px-10 sm:py-10">
-            {(showBrand || logo) && <div className="mb-6">{brandLogo}</div>}
+            {showTopLogo && <div className="mb-6">{brandLogo}</div>}
             {form.kicker && <p className="text-xs font-semibold uppercase tracking-wider opacity-80">{form.kicker}</p>}
             {form.tagline && <p className="mt-2 text-[11px] font-bold uppercase tracking-wider opacity-70">{form.tagline}</p>}
             <h1 className="mt-2 text-3xl font-semibold leading-tight sm:text-4xl" style={{ fontFamily: font.heading }}>
@@ -552,7 +554,7 @@ const wrapperStyle: CustomCSSProperties = {
         )}
 
         <div className="p-6 sm:p-10">
-          {!design && (showBrand || logo) && <div className="mb-8">{brandLogo}</div>}
+          {!design && showTopLogo && <div className="mb-8">{brandLogo}</div>}
 
           {done ? (
             <div role="status" className="py-6 text-center">
