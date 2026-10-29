@@ -23,6 +23,7 @@ async function DomainsContent() {
       ) : (
         <FeatureLocked
           feature="custom domains"
+          planId="creator"
           body="Custom domains are included with Creator and higher plans. Your current forms and responses stay in your workspace."
         />
       )}

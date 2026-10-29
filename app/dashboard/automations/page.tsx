@@ -21,6 +21,7 @@ async function AutomationsContent() {
       ) : (
         <FeatureLocked
           feature="email sequences and automation"
+          planId="influencer"
           body="Email sequences and automation are included with the Influencer plan. Your current forms and responses stay in your workspace."
         />
       )}
