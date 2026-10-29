@@ -536,7 +536,7 @@ const wrapperStyle: CustomCSSProperties = {
       >
         {header && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={header} alt="" className="block h-auto max-h-80 w-full object-cover" />
+          <img src={header} alt="" className="block h-auto w-full" />
         )}
 
         {/* Header band from the template design */}
