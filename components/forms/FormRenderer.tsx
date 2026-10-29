@@ -270,7 +270,8 @@ export default function FormRenderer({ form, preview = false, branding = true, o
   const header = branding && isMediaUrl(form.headerImageUrl) ? form.headerImageUrl : "";
   const background = branding && isMediaUrl(form.backgroundImageUrl) ? form.backgroundImageUrl : "";
   // A header image replaces the logo: when there is one, the top of the form is the image alone.
-  const showTopLogo = !header && (showBrand || !!logo);
+  // The person's own logo goes at the top. EventFlow's logo only appears at the bottom, as "Powered by".
+  const showTopLogo = !header && !!logo;
 
   const [answers, setAnswers] = useState<Answers>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -522,11 +523,9 @@ const wrapperStyle: CustomCSSProperties = {
 };
 
 
-  const brandLogo = logo ? (
+  const brandLogo = (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={logo} alt="" className="h-10 w-auto" />
-  ) : (
-    <Logo tone={design?.headerDark ? "light" : "dark"} href={null} size="md" />
   );
 
   return (
@@ -677,9 +676,14 @@ const wrapperStyle: CustomCSSProperties = {
               >
                 {busy ? "Sending…" : form.submitText || "Submit"}
               </button>
-
-              {showBrand && <p className={`mt-8 text-sm ${MUTED}`}>Powered by EventFlow Forms</p>}
             </form>
+          )}
+
+          {showBrand && (
+            <div className={`mt-10 flex items-center justify-center gap-2 border-t border-[color:var(--ef-line,#e3e8f0)] pt-6 text-sm ${MUTED}`}>
+              <span>Powered by</span>
+              <Logo tone={dark ? "light" : "dark"} href={null} size="md" />
+            </div>
           )}
         </div>
       </div>
