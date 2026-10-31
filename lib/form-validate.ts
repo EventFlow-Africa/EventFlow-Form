@@ -105,6 +105,8 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
   const e = obj(d.confirmationEmail);
   const confirmationEmail = {
     enabled: caps.confirmationEmail && e.enabled === true,
+    // The sender name people see. No line breaks or brackets, so it can't break the email's From line.
+    fromName: str(e.fromName, 60).replace(/["<>\\\r\n,;]/g, " ").replace(/\s+/g, " ").trim(),
     subject: str(e.subject, 200, DEFAULT_CONFIRMATION_EMAIL.subject),
     message: str(e.message, 5000, DEFAULT_CONFIRMATION_EMAIL.message),
   };
