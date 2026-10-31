@@ -81,6 +81,27 @@ export type MediaKind = "logo" | "header" | "background";
 export const MEDIA_URL_RE = /^\/api\/media\/[A-Za-z0-9]{10,40}\/(logo|header|background)\?v=\d{1,16}$/;
 export const isMediaUrl = (v: string) => MEDIA_URL_RE.test(v);
 
+/** When a form takes responses, and how many times one person may respond. */
+export type Availability = {
+  /** ISO date-time the form opens. Empty means it is already open. */
+  opensAt: string;
+  /** ISO date-time the form closes. Empty means it never closes. */
+  closesAt: string;
+  /** true: each email address can respond once. false: anyone, any number of times. */
+  onePerPerson: boolean;
+};
+
+export const DEFAULT_AVAILABILITY: Availability = { opensAt: "", closesAt: "", onePerPerson: false };
+
+/** Is the form inside its open period right now? (A published form is also only open inside this window.) */
+export function availabilityState(a: Availability, now = Date.now()): "open" | "not_yet" | "closed" {
+  const opens = a.opensAt ? Date.parse(a.opensAt) : NaN;
+  const closes = a.closesAt ? Date.parse(a.closesAt) : NaN;
+  if (!Number.isNaN(opens) && now < opens) return "not_yet";
+  if (!Number.isNaN(closes) && now >= closes) return "closed";
+  return "open";
+}
+
 export type FormDoc = {
   id: string;
   title: string;
@@ -107,6 +128,7 @@ export type FormDoc = {
   afterSubmit: AfterSubmit;
   confirmationEmail: ConfirmationEmail;
   closedMessage: string;
+  availability: Availability;
 };
 
 export type FormResponse = {
@@ -287,6 +309,7 @@ export function blankForm(over: Partial<FormDoc> & Pick<FormDoc, "id">): FormDoc
     afterSubmit: { ...DEFAULT_AFTER_SUBMIT },
     confirmationEmail: { ...DEFAULT_CONFIRMATION_EMAIL },
     closedMessage: "This form is no longer accepting responses.",
+    availability: { ...DEFAULT_AVAILABILITY },
     ...over,
   };
 }
@@ -417,6 +440,14 @@ export function validateForPublish(form: FormDoc): string[] {
         problems.push(`“${name}” has the same option twice.`);
     }
   });
+
+  const av = form.availability;
+  if (av?.opensAt && av.closesAt && Date.parse(av.closesAt) <= Date.parse(av.opensAt)) {
+    problems.push("In Availability, the closing time must be after the opening time.");
+  }
+  if (av?.onePerPerson && !form.fields.some((f) => f.type === "email" && f.required)) {
+    problems.push("One response per person needs a required Email question.");
+  }
 
   const a = form.afterSubmit;
   if (a.mode === "redirect" && !isWebUrl(a.redirectUrl)) {

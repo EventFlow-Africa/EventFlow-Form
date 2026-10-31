@@ -1,29 +1,54 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { isEmailConfigured } from "./email";
 import { adminDb } from "./firebase-admin";
-import { HttpError } from "./forms-store";
+import { getOwnedForm, HttpError } from "./forms-store";
 import { hasAutomations } from "./plans";
 import { getUserProfile } from "./user-profile";
 import type { Sequence, SequenceStep } from "./workspace-data";
 
-const doc = (workspaceId: string) => adminDb.collection("automations").doc(workspaceId);
+/*
+  Each form has its own sequence, saved under "<workspaceId>_<formId>".
+  The old single sequence (saved under just the workspaceId) is only kept as a starting point
+  for forms that don't have their own yet. It no longer sends anything.
+*/
+const col = adminDb.collection("automations");
+const docFor = (workspaceId: string, formId?: string) => col.doc(formId ? `${workspaceId}_${formId}` : workspaceId);
 
 const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
-export async function getSequence(workspaceId: string): Promise<Sequence | null> {
-  const snap = await doc(workspaceId).get();
+/** One form's sequence. Without a formId, the old workspace-wide sequence (used only as a template). */
+export async function getSequence(workspaceId: string, formId?: string): Promise<Sequence | null> {
+  const snap = await docFor(workspaceId, formId).get();
   if (!snap.exists) return null;
   const steps = Array.isArray(snap.get("steps")) ? (snap.get("steps") as SequenceStep[]) : [];
   if (!steps.length) return null;
-  return { trigger: "form_submitted", active: snap.get("active") === true, steps };
+  return { trigger: "form_submitted", active: formId ? snap.get("active") === true : false, steps };
+}
+
+/** Which forms have a saved sequence, and which of those are switched on. */
+export async function listSequenceStates(workspaceId: string): Promise<Map<string, { active: boolean }>> {
+  const snap = await col.where("workspaceId", "==", workspaceId).limit(200).get();
+  const out = new Map<string, { active: boolean }>();
+  for (const d of snap.docs) {
+    const formId = d.get("formId");
+    if (typeof formId === "string") out.set(formId, { active: d.get("active") === true });
+  }
+  return out;
 }
 
 async function assertPlan(workspaceId: string) {
   const profile = await getUserProfile(workspaceId);
   if (!hasAutomations(profile?.plan ?? "free")) {
-    throw new HttpError(403, "Email sequences are included with Creator and higher plans.");
+    throw new HttpError(403, "Email sequences and automation are included with the Influencer plan.");
   }
+}
+
+async function assertOwnForm(workspaceId: string, formId: unknown): Promise<string> {
+  if (typeof formId !== "string" || !(await getOwnedForm(workspaceId, formId))) {
+    throw new HttpError(404, "That form wasn't found.");
+  }
+  return formId;
 }
 
 /** Checks everything the browser sent. The active switch is never taken from here. */
@@ -54,28 +79,43 @@ function sanitizeSequence(input: unknown): SequenceStep[] {
   });
 }
 
-export async function saveSequenceFor(workspaceId: string, input: unknown) {
+export async function saveSequenceFor(workspaceId: string, formId: unknown, input: unknown) {
   await assertPlan(workspaceId);
+  const id = await assertOwnForm(workspaceId, formId);
   const steps = sanitizeSequence(input);
-  await doc(workspaceId).set({ trigger: "form_submitted", steps, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  await docFor(workspaceId, id).set(
+    { workspaceId, formId: id, trigger: "form_submitted", steps, updatedAt: FieldValue.serverTimestamp() },
+    { merge: true },
+  );
 }
 
-/** Pausing cancels the emails that were already scheduled. */
-async function cancelScheduled(workspaceId: string) {
-  const q = await adminDb.collection("email_queue").where("workspaceId", "==", workspaceId).limit(500).get();
+/** Pausing cancels this form's emails that were already scheduled. */
+async function cancelScheduled(workspaceId: string, formId: string) {
+  const q = await adminDb
+    .collection("email_queue")
+    .where("workspaceId", "==", workspaceId)
+    .where("formId", "==", formId)
+    .limit(500)
+    .get();
   const batch = adminDb.batch();
   q.docs.filter((d) => d.get("kind") !== "form-confirmation").forEach((d) => batch.delete(d.ref));
   await batch.commit();
 }
 
-export async function setSequenceActiveFor(workspaceId: string, active: boolean) {
+export async function setSequenceActiveFor(workspaceId: string, formId: unknown, active: boolean) {
   await assertPlan(workspaceId);
+  const id = await assertOwnForm(workspaceId, formId);
 
   if (active) {
     if (!isEmailConfigured()) throw new HttpError(503, "Email sending isn't set up yet.");
-    if (!(await getSequence(workspaceId))) throw new HttpError(400, "Save your sequence first, then turn it on.");
+    if (!(await getSequence(workspaceId, id))) throw new HttpError(400, "Save your sequence first, then turn it on.");
   }
 
-  await doc(workspaceId).set({ active, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  if (!active) await cancelScheduled(workspaceId);
+  await docFor(workspaceId, id).set({ active, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  if (!active) await cancelScheduled(workspaceId, id);
+}
+
+/** Called when a form is deleted. */
+export async function deleteSequenceFor(workspaceId: string, formId: string) {
+  await docFor(workspaceId, formId).delete().catch(() => {});
 }

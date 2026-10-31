@@ -6,6 +6,7 @@ import PublicForm from "@/components/forms/PublicForm";
 import { isCustomHost } from "@/lib/domain-host";
 import { domainServesSlug } from "@/lib/domains";
 import { getDesign } from "@/lib/form-designs";
+import { availabilityState } from "@/lib/form-types";
 import { getPublicForm } from "@/lib/forms-store";
 import { canEmbedFormSlug } from "@/lib/plan-guard";
 
@@ -44,6 +45,22 @@ function NotEmbeddable({ slug }: { slug: string }) {
   );
 }
 
+/** A plain card used when the form can't take responses right now. */
+function ClosedCard({ title, text }: { title: string; text: string }) {
+  return (
+    <Page>
+      <div className="rounded-2xl bg-white p-8 text-center shadow-xl shadow-black/5 ring-1 ring-black/5 sm:p-12">
+        <h1 className="text-2xl font-semibold text-[#0b1437]">{title}</h1>
+        <p className="mt-4 text-base text-[#5b6478]">{text}</p>
+        <p className="mt-8 text-sm text-[#5b6478]">Powered by EventFlow Forms</p>
+      </div>
+    </Page>
+  );
+}
+
+const lagos = (iso: string) =>
+  `${new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Lagos", dateStyle: "long", timeStyle: "short" })} (Nigeria time)`;
+
 async function FormContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
 
@@ -73,17 +90,14 @@ async function FormContent({ params }: { params: Promise<{ slug: string }> }) {
   const { form, branding } = data;
 
   // A draft (or unpublished) form shows its closed message instead of questions.
-  if (form.status !== "published") {
-    return (
-      <Page>
-        <div className="rounded-2xl bg-white p-8 text-center shadow-xl shadow-black/5 ring-1 ring-black/5 sm:p-12">
-          <h1 className="text-2xl font-semibold text-[#0b1437]">{form.title || "This form"}</h1>
-          <p className="mt-4 text-base text-[#5b6478]">{form.closedMessage}</p>
-          <p className="mt-8 text-sm text-[#5b6478]">Powered by EventFlow Forms</p>
-        </div>
-      </Page>
-    );
+  if (form.status !== "published") return <ClosedCard title={form.title || "This form"} text={form.closedMessage} />;
+
+  // Outside the owner's open period, the form shows when it opens or that it has closed.
+  const openState = availabilityState(form.availability);
+  if (openState === "not_yet") {
+    return <ClosedCard title={form.title || "This form"} text={`This form opens on ${lagos(form.availability.opensAt)}.`} />;
   }
+  if (openState === "closed") return <ClosedCard title={form.title || "This form"} text={form.closedMessage} />;
 
   // Template designs only show on plans with custom branding, even if one is stored on the form.
   const design = branding ? getDesign(form.designId) : null;

@@ -1,8 +1,10 @@
-import { AggregateField, FieldValue, type DocumentData, type Timestamp } from "firebase-admin/firestore";
+import { createHash } from "node:crypto";
+import { AggregateField, FieldValue, type DocumentData, type DocumentReference, type Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "./firebase-admin";
 import {
   DEFAULT_CONFIRMATION_EMAIL,
   answerText,
+  availabilityState,
   blankForm,
   isComposite,
   partKey,
@@ -174,6 +176,7 @@ export async function deleteOwnedForm(uid: string, id: string): Promise<boolean>
   const snap = await getOwnedForm(uid, id);
   if (!snap) return false;
   await adminDb.recursiveDelete(snap.ref);
+  await adminDb.collection("automations").doc(`${uid}_${id}`).delete().catch(() => {}); // its email sequence
   return true;
 }
 
@@ -228,6 +231,7 @@ export async function deleteOwnedResponses(uid: string, id: string) {
   const snap = await getOwnedForm(uid, id);
   if (!snap) throw new HttpError(404, "That form wasn't found.");
   await adminDb.recursiveDelete(snap.ref.collection("responses"));
+  await adminDb.recursiveDelete(snap.ref.collection("submitters")); // so people can respond again after a reset
   await snap.ref.update({ responseCount: 0 });
 }
 
@@ -291,6 +295,10 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
 
   const form = toFormDoc(snap.id, snap.data() ?? {});
   if (form.status !== "published") throw new HttpError(403, form.closedMessage);
+  // The owner's open period: before it starts or after it ends, nothing is accepted.
+  const openState = availabilityState(form.availability);
+  if (openState === "not_yet") throw new HttpError(403, "This form isn't open yet.");
+  if (openState === "closed") throw new HttpError(403, form.closedMessage);
 
   const raw = rawAnswers && typeof rawAnswers === "object" && !Array.isArray(rawAnswers) ? (rawAnswers as Record<string, unknown>) : {};
   const answers = cleanAnswers(form.fields, raw);
@@ -313,11 +321,28 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
   const dailyRef = adminDb.collection("usage_daily").doc(`${ownerId}_${day}`);
   const responseRef = snap.ref.collection("responses").doc();
 
+  // One response per person: remember each email address (as a fingerprint) that has already responded.
+  let onceRef: DocumentReference | null = null;
+  if (form.availability.onePerPerson) {
+    const emailField = form.fields.find((x) => x.type === "email");
+    const raw = emailField ? answers[emailField.id] : undefined;
+    const email = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+    if (!email) {
+      throw new HttpError(400, "Enter your email address to submit. This form accepts one response per person.");
+    }
+    onceRef = snap.ref.collection("submitters").doc(createHash("sha256").update(email).digest("hex"));
+  }
+
   await adminDb.runTransaction(async (tx) => {
+    const already = onceRef ? await tx.get(onceRef) : null;
+    if (already?.exists) {
+      throw new HttpError(409, "Your response has already been recorded. This form accepts one response per person.");
+    }
     const usage = await tx.get(usageRef);
     const used = usage.exists ? Number(usage.get("submissions") ?? 0) : 0;
     if (used >= limit) throw new HttpError(403, "This form isn't accepting responses right now.");
 
+    if (onceRef) tx.set(onceRef, { at: FieldValue.serverTimestamp() });
     tx.set(responseRef, { answers, submittedAt: FieldValue.serverTimestamp() });
     tx.update(snap.ref, { responseCount: FieldValue.increment(1) });
     tx.set(usageRef, { ownerId, month, submissions: FieldValue.increment(1) }, { merge: true });

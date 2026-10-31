@@ -64,9 +64,13 @@ function Field({
 }
 
 export default function SequenceEditor({
+  formId,
+  formTitle,
   initial,
   emailProviderConnected,
 }: {
+  formId: string;
+  formTitle: string;
   initial: Sequence;
   emailProviderConnected: boolean;
 }) {
@@ -123,7 +127,7 @@ export default function SequenceEditor({
     }
     setBusy("save");
     try {
-      await saveSequence({ trigger: "form_submitted", active, steps });
+      await saveSequence(formId, { trigger: "form_submitted", active, steps });
       setDirty(false);
       setMessage({ kind: "ok", text: "Sequence saved." });
     } catch (err) {
@@ -143,7 +147,7 @@ export default function SequenceEditor({
     setBusy("toggle");
     setMessage(null);
     try {
-      await setSequenceActive(next);
+      await setSequenceActive(formId, next);
       setActive(next);
       setMessage({ kind: "ok", text: next ? "Sequence activated." : "Sequence paused. Emails already scheduled were cancelled." });
     } catch (err) {
@@ -166,7 +170,9 @@ export default function SequenceEditor({
 
       {/* Trigger + activation */}
       <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-y border-[#e3e8f0] py-5">
-        <p className="text-base font-medium text-[#0b1437]">Trigger: form submitted</p>
+        <p className="text-base font-medium text-[#0b1437]">
+          Sent to everyone who fills in &ldquo;{formTitle}&rdquo;
+        </p>
         <div className="flex items-center gap-3">
           <span id="activation-label" className="text-base text-[#0b1437]">
             {active ? "Active" : "Activation"}
@@ -306,6 +312,7 @@ export default function SequenceEditor({
           </p>
         )}
       </div>
+
     </>
   );
 }

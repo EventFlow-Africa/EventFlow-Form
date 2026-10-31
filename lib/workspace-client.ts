@@ -224,10 +224,10 @@ export async function removeFormMedia(formId: string, kind: MediaKind): Promise<
   await request(`/api/forms/${encodeURIComponent(formId)}/media/${kind}`, "DELETE");
 }
 
-export async function saveSequence(sequence: Sequence): Promise<void> {
-  await request("/api/automations", "PUT", sequence);
+export async function saveSequence(formId: string, sequence: Sequence): Promise<void> {
+  await request("/api/automations", "PUT", { ...sequence, formId });
 }
 
-export async function setSequenceActive(active: boolean): Promise<void> {
-  await request("/api/automations/active", "PUT", { active });
+export async function setSequenceActive(formId: string, active: boolean): Promise<void> {
+  await request("/api/automations/active", "PUT", { formId, active });
 }

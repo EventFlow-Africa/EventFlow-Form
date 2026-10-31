@@ -1,5 +1,6 @@
 import {
   DEFAULT_AFTER_SUBMIT,
+  DEFAULT_AVAILABILITY,
   DEFAULT_CONFIRMATION_EMAIL,
   DEFAULT_PARTS,
   FONTS,
@@ -10,6 +11,7 @@ import {
   isMediaUrl,
   isWebUrl,
   type AfterSubmit,
+  type Availability,
   type FieldType,
   type FontId,
   type FormDoc,
@@ -32,7 +34,7 @@ export type EditableForm = Pick<
   FormDoc,
   | "title" | "description" | "purpose" | "submitText" | "showLogo" | "showIcons" | "designId" | "kicker" | "tagline"
   | "logoUrl" | "headerImageUrl" | "backgroundImageUrl" | "theme" | "font" | "fields" | "afterSubmit"
-  | "confirmationEmail" | "closedMessage"
+  | "confirmationEmail" | "closedMessage" | "availability"
 >;
 
 const FIELD_TYPES = Object.keys(TYPE_LABEL) as FieldType[];
@@ -111,6 +113,20 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
     message: str(e.message, 5000, DEFAULT_CONFIRMATION_EMAIL.message),
   };
 
+  /* availability */
+  const av = obj(d.availability);
+  const when = (x: unknown) => {
+    const s = str(x, 40).trim();
+    const t = s ? Date.parse(s) : NaN;
+    return Number.isNaN(t) ? "" : new Date(t).toISOString();
+  };
+  const availability: Availability = {
+    ...DEFAULT_AVAILABILITY,
+    opensAt: when(av.opensAt),
+    closesAt: when(av.closesAt),
+    onePerPerson: av.onePerPerson === true,
+  };
+
   /* design: Free forms keep the EventFlow look */
   const theme: ThemeId = caps.branding && typeof d.theme === "string" && d.theme in THEMES ? (d.theme as ThemeId) : "navy";
   const font: FontId = caps.branding && typeof d.font === "string" && d.font in FONTS ? (d.font as FontId) : "clean";
@@ -134,5 +150,6 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
     afterSubmit,
     confirmationEmail,
     closedMessage: str(d.closedMessage, 500, "This form is no longer accepting responses."),
+    availability,
   };
 }

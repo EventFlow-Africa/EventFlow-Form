@@ -58,7 +58,7 @@ export async function enqueueEmailsForResponse(input: {
 
   const owner = await getUserProfile(workspaceId);
   const planId = owner?.plan ?? "free";
-  const sequence = hasAutomations(planId) ? await getSequence(workspaceId) : null;
+  const sequence = hasAutomations(planId) ? await getSequence(workspaceId, form.id) : null;
   const sequenceOn = !!sequence?.active;
   const formConfirmation = capabilitiesFor(planId).confirmationEmail && form.confirmationEmail.enabled;
   if (!sequenceOn && !formConfirmation) return;
@@ -216,7 +216,7 @@ export async function processDueEmails(limit = 20) {
     }
     if (job.kind === "follow-up" || job.kind === "sequence-confirmation") {
       const owner = await getUserProfile(job.workspaceId);
-      const seq = hasAutomations(owner?.plan ?? "free") ? await getSequence(job.workspaceId) : null;
+      const seq = hasAutomations(owner?.plan ?? "free") ? await getSequence(job.workspaceId, String(job.formId ?? "")) : null;
       if (!seq?.active) {
         await d.ref.delete();
         await log(job, "cancelled", "Sequence is paused");

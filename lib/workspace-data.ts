@@ -14,7 +14,7 @@ import { listInvitations, listMembers } from "./team-store";
 import { loadConversation } from "./builder-store";
 import { getWorkspaceContext, roleAtLeast } from "./workspace";
 import type { FormDoc, FormField, FormResponse } from "./form-types";
-import { getSequence } from "./automations-store";
+import { getSequence, listSequenceStates } from "./automations-store";
 import { isEmailConfigured } from "./email";
 import { getPlan, hasAutomations } from "./plans";
 import { listDomains } from "./domains";
@@ -77,11 +77,23 @@ export type Sequence = {
   steps: SequenceStep[];
 };
 
+export type AutomationFormOption = {
+  id: string;
+  title: string;
+  /** This form's sequence is switched on */
+  active: boolean;
+};
+
 export type AutomationsData = {
-  /** true on Creator and Influencer; false shows the upgrade prompt */
+  /** true on the Influencer plan; false shows the upgrade prompt */
   canUse: boolean;
   /** true once an email provider is configured; activation stays off until then */
   emailProviderConnected: boolean;
+  /** The person's forms, so they can pick which one the emails are for */
+  forms: AutomationFormOption[];
+  /** The form being edited, or null if there are no forms yet */
+  formId: string | null;
+  formTitle: string;
   sequence: Sequence;
 };
 
@@ -106,15 +118,26 @@ const DEFAULT_SEQUENCE: Sequence = {
 };
 
 
-export async function getAutomations(): Promise<AutomationsData> {
+export async function getAutomations(wantedFormId?: string): Promise<AutomationsData> {
   const ctx = await getWorkspaceContext();
   if (!ctx) redirect("/login");
 
   const profile = await getUserProfile(ctx.workspaceId);
   const canUse = hasAutomations(profile?.plan ?? "free");
-  const stored = canUse ? await getSequence(ctx.workspaceId) : null;
+  const base = { canUse, emailProviderConnected: isEmailConfigured() };
+  if (!canUse) return { ...base, forms: [], formId: null, formTitle: "", sequence: DEFAULT_SEQUENCE };
 
-  return { canUse, emailProviderConnected: isEmailConfigured(), sequence: stored ?? DEFAULT_SEQUENCE };
+  const [items, states] = await Promise.all([listFormItems(ctx.workspaceId), listSequenceStates(ctx.workspaceId)]);
+  const forms = items.map((f) => ({ id: f.id, title: f.title, active: states.get(f.id)?.active === true }));
+  const chosen = forms.find((f) => f.id === wantedFormId) ?? forms[0];
+  if (!chosen) return { ...base, forms, formId: null, formTitle: "", sequence: DEFAULT_SEQUENCE };
+
+  // A form without its own sequence starts from the old shared one (if there was one), switched off.
+  const own = await getSequence(ctx.workspaceId, chosen.id);
+  const template = own ?? (await getSequence(ctx.workspaceId));
+  const sequence: Sequence = own ?? { ...(template ?? DEFAULT_SEQUENCE), active: false };
+
+  return { ...base, forms, formId: chosen.id, formTitle: chosen.title || "Untitled form", sequence };
 }
 
 /* ---------- team ---------- */

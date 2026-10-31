@@ -3,6 +3,7 @@ import { authorize, failure } from "@/lib/api-auth";
 import { saveSequenceFor } from "@/lib/automations-store";
 import { requireAutomations } from "@/lib/plan-guard";
 
+/** Save one form's sequence: { formId, steps }. */
 export async function PUT(request: Request) {
   const auth = await authorize(request, "admin");
   if ("error" in auth) return auth.error;
@@ -11,7 +12,7 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: "That sequence is too large." }, { status: 413 });
   }
 
-  let body: unknown;
+  let body: { formId?: unknown; steps?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -19,8 +20,8 @@ export async function PUT(request: Request) {
   }
 
   try {
-    await requireAutomations(auth.workspaceId); // Creator and up
-    await saveSequenceFor(auth.workspaceId, body);
+    await requireAutomations(auth.workspaceId); // Influencer only
+    await saveSequenceFor(auth.workspaceId, body?.formId, body);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return failure(err, "Couldn't save your sequence. Please try again.");

@@ -5,11 +5,11 @@ import { Code2, Copy, Download, Trash2 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { exportFormResponses } from "@/lib/csv";
 import { notifyError, toast } from "@/lib/toast";
-import type { FormDoc, FormResponse } from "@/lib/form-types";
+import { type Availability, type FormDoc, type FormResponse } from "@/lib/form-types";
 import type { Capabilities } from "@/lib/plans";
 import { deleteAllResponses, updateFormSlug } from "@/lib/workspace-client";
 import AfterSubmitFields from "./AfterSubmitFields";
-import { SelectBox, TextArea, TextInput, UpgradeNote, buttonOutline, buttonPrimary } from "./controls";
+import { SelectBox, Switch, TextArea, TextInput, UpgradeNote, buttonOutline, buttonPrimary } from "./controls";
 import ShareLinkCard from "./ShareLinkCard";
 
 type Props = {
@@ -25,6 +25,16 @@ type Props = {
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const cleanSlug = (v: string) => v.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
+/** An ISO time as the value a "datetime-local" box wants, in the person's own time zone. */
+const toLocalInput = (iso: string) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : "");
+
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -56,6 +66,30 @@ export default function SettingsTab({
   const [embedOpen, setEmbedOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const av = form.availability;
+  const [scheduleOn, setScheduleOn] = useState(!!(av.opensAt || av.closesAt));
+  const setAvailability = (patch: Partial<Availability>) =>
+    update((f) => ({ ...f, availability: { ...f.availability, ...patch } }));
+  const hasEmailQuestion = form.fields.some((f) => f.type === "email");
+  const emailRequired = form.fields.some((f) => f.type === "email" && f.required);
+  const badWindow = !!(av.opensAt && av.closesAt && Date.parse(av.closesAt) <= Date.parse(av.opensAt));
+  const dateCls =
+    "h-12 w-full rounded-xl border border-[#e3e8f0] bg-white px-4 text-[15px] text-[#0b1437] shadow-sm outline-none focus:border-[#14246b] focus:ring-2 focus:ring-[#14246b]/10";
+  const choices: { on: boolean; title: string; text: string; disabled?: boolean; pick: () => void }[] = [
+    {
+      on: !av.onePerPerson,
+      title: "Anyone, as many times as they like",
+      text: "People can fill in the form again and again. Best for feedback, enquiries and orders.",
+      pick: () => setAvailability({ onePerPerson: false }),
+    },
+    {
+      on: av.onePerPerson,
+      title: "One response per person",
+      text: "Each email address can respond once. A second try is refused with a message. Best for registrations, votes and applications.",
+      disabled: !hasEmailQuestion,
+      pick: () => setAvailability({ onePerPerson: true }),
+    },
+  ];
 
   const say = (kind: "ok" | "error", text: string) => (kind === "ok" ? toast.success(text) : toast.error(text));
   const slugValid = SLUG_RE.test(slug) && slug.length >= 3 && slug.length <= 60;
@@ -160,10 +194,89 @@ export default function SettingsTab({
         <AfterSubmitFields form={form} update={update} caps={caps} emailProviderConnected={emailProviderConnected} />
         <TextInput
           label="Closed-form message"
-          hint="Shown when someone opens the link while the form is a draft."
+          hint="Shown when someone opens the link while the form is a draft, or after its closing time."
           value={form.closedMessage}
           onChange={(e) => update((f) => ({ ...f, closedMessage: e.target.value }))}
         />
+      </Section>
+
+      <Section
+        title="Availability"
+        description="Choose when people can respond, and how many times each person can respond."
+      >
+        <div>
+          <Switch
+            label="Only accept responses between certain dates"
+            checked={scheduleOn}
+            onChange={(v) => {
+              setScheduleOn(v);
+              if (!v) setAvailability({ opensAt: "", closesAt: "" });
+            }}
+            hint="Outside these times the form shows that it is closed, even while it is published."
+          />
+          {scheduleOn && (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="opens-at" className="mb-2 block text-sm font-medium text-[#0b1437]">
+                  Opens
+                </label>
+                <input
+                  id="opens-at"
+                  type="datetime-local"
+                  suppressHydrationWarning
+                  value={toLocalInput(av.opensAt)}
+                  onChange={(e) => setAvailability({ opensAt: fromLocalInput(e.target.value) })}
+                  className={dateCls}
+                />
+              </div>
+              <div>
+                <label htmlFor="closes-at" className="mb-2 block text-sm font-medium text-[#0b1437]">
+                  Closes
+                </label>
+                <input
+                  id="closes-at"
+                  type="datetime-local"
+                  suppressHydrationWarning
+                  value={toLocalInput(av.closesAt)}
+                  onChange={(e) => setAvailability({ closesAt: fromLocalInput(e.target.value) })}
+                  className={dateCls}
+                />
+              </div>
+              {badWindow && (
+                <p role="alert" className="text-sm text-red-600 sm:col-span-2">
+                  The closing time must be after the opening time.
+                </p>
+              )}
+              <p className="text-xs text-[#5b6478] sm:col-span-2">
+                Leave one empty if you only need a start or an end. Times use your device&apos;s time zone.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div role="radiogroup" aria-label="How many times one person can respond" className="space-y-2">
+          {choices.map((c) => (
+            <button
+              key={c.title}
+              type="button"
+              role="radio"
+              aria-checked={c.on}
+              disabled={c.disabled}
+              onClick={c.pick}
+              className={`block w-full rounded-xl border px-4 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                c.on ? "border-[#2a55d4] bg-[#e3ebfb]" : "border-[#e3e8f0] bg-white hover:border-[#14246b]"
+              }`}
+            >
+              <span className="block text-[15px] font-medium text-[#0b1437]">{c.title}</span>
+              <span className="mt-1 block text-sm text-[#5b6478]">{c.text}</span>
+            </button>
+          ))}
+          {!hasEmailQuestion ? (
+            <p className="text-xs text-[#5b6478]">Add an Email question to the form to use &ldquo;One response per person&rdquo;.</p>
+          ) : av.onePerPerson && !emailRequired ? (
+            <p className="text-xs text-[#b45309]">Make the Email question required, so everyone can be recognised.</p>
+          ) : null}
+        </div>
       </Section>
 
       <Section
