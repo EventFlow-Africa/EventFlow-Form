@@ -10,12 +10,30 @@ export class EmailError extends Error {
   }
 }
 
+/**
+ * The "From" line. The address always stays ours (EMAIL_FROM), because mail pretending to come from
+ * someone's Gmail is rejected. Only the name people see changes.
+ */
+function fromHeader(base: string, name?: string) {
+  const clean = (name ?? "")
+    .replace(/["<>\\\r\n,;]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+  if (!clean) return base;
+  const m = base.match(/<([^<>]+)>\s*$/);
+  const address = (m ? m[1] : base).trim();
+  return `"${clean}" <${address}>`;
+}
+
 export async function sendEmail(input: {
   to: string;
   subject: string;
   text: string;
   html: string;
   replyTo?: string;
+  /** The name people see as the sender. Defaults to the name in EMAIL_FROM. */
+  fromName?: string;
   /** One-click unsubscribe address (shown by Gmail, Outlook and others) */
   unsubscribeUrl?: string;
   idempotencyKey?: string;
@@ -39,7 +57,7 @@ export async function sendEmail(input: {
       ...(input.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey } : {}),
     },
     body: JSON.stringify({
-      from,
+      from: fromHeader(from, input.fromName),
       to: [to],
       subject,
       html: input.html,

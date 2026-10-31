@@ -3,8 +3,10 @@
 /* Used in two places (Edit → After submit, and the Settings tab), so they always stay in sync. */
 
 import { ArrowRight, GitBranch, MessageSquare } from "lucide-react";
+import { tokensForFields } from "@/lib/email-tokens";
 import { isWebUrl, optionsFor, type AfterSubmit, type ConfirmationEmail, type FormDoc } from "@/lib/form-types";
 import type { Capabilities } from "@/lib/plans";
+import TokenInput from "../TokenInput";
 import { SelectBox, Switch, TextArea, TextInput, UpgradeNote } from "./controls";
 
 type Props = {
@@ -164,15 +166,31 @@ export default function AfterSubmitFields({ form, update, caps, emailProviderCon
               }
             />
             <TextInput
+              label="Sender name"
+              maxLength={60}
+              placeholder="e.g. Lagos Tech Meetup"
+              value={form.confirmationEmail.fromName ?? ""}
+              onChange={(e) => setEmail({ fromName: e.target.value })}
+              hint="This is the name people see as the sender. Leave it empty to use your own name. Replies go to your account email."
+            />
+            <TokenInput
+              id="confirmation-subject"
               label="Email subject"
               value={form.confirmationEmail.subject}
-              onChange={(e) => setEmail({ subject: e.target.value })}
+              onChange={(v) => setEmail({ subject: v })}
+              tokens={tokensForFields(form.fields)}
             />
-            <TextArea
+            <TokenInput
+              id="confirmation-message"
               label="Email message"
+              multiline
               value={form.confirmationEmail.message}
-              onChange={(e) => setEmail({ message: e.target.value })}
+              onChange={(v) => setEmail({ message: v })}
+              tokens={tokensForFields(form.fields)}
             />
+            <p className="text-xs text-[#5b6478]">
+              Click a button to add that person&apos;s own answer where your cursor is. Each person receives their own details.
+            </p>
           </>
         )}
       </div>

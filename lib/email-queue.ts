@@ -5,6 +5,7 @@ import { EmailError, isEmailConfigured, sendEmail } from "./email";
 import { TEMPLATES } from "./email-templates";
 import { adminDb } from "./firebase-admin";
 import { answerText, type Answers, type FormDoc } from "./form-types";
+import { renderTokens } from "./email-tokens";
 import { capabilitiesFor, hasAutomations } from "./plans";
 import { getUserProfile } from "./user-profile";
 
@@ -67,6 +68,12 @@ export async function enqueueEmailsForResponse(input: {
     form.fields.find((f) => f.type === "name") ?? form.fields.find((f) => f.type === "text" && /name/i.test(f.label));
   const name = nameField ? answerText(nameField, answers) : "";
 
+  // People see the form owner as the sender: the name chosen for this form, otherwise the owner's own name.
+  const fromName = (form.confirmationEmail.fromName ?? "").trim() || owner?.name?.trim() || "";
+  // Personal details ({{first_name}}, {{Phone number}} ...) are filled in now, while we have this person's answers.
+  const fill = (text: string) =>
+    renderTokens(text, { fields: form.fields, answers, formTitle: form.title || "your form" });
+
   const token = randomBytes(18).toString("base64url");
   const now = Date.now();
   const base = {
@@ -77,24 +84,25 @@ export async function enqueueEmailsForResponse(input: {
     to,
     name,
     replyTo: owner?.email ?? "",
+    fromName,
     unsubscribeToken: token,
     attempts: 0,
   };
 
   const jobs: Array<Record<string, unknown> & { sendAt: number }> = [];
   if (formConfirmation) {
-    jobs.push({ ...base, kind: "form-confirmation", subject: form.confirmationEmail.subject, body: form.confirmationEmail.message, sendAt: now });
+    jobs.push({ ...base, kind: "form-confirmation", subject: fill(form.confirmationEmail.subject), body: fill(form.confirmationEmail.message), sendAt: now });
   }
   if (sequenceOn && sequence) {
     let at = now;
     for (const step of sequence.steps) {
       if (step.kind === "confirmation") {
         // A form's own confirmation email replaces step 1, so nobody gets two.
-        if (!formConfirmation) jobs.push({ ...base, kind: "sequence-confirmation", subject: step.subject, body: step.body, sendAt: now });
+        if (!formConfirmation) jobs.push({ ...base, kind: "sequence-confirmation", subject: fill(step.subject), body: fill(step.body), sendAt: now });
         continue;
       }
       at += (step.waitHours ?? 24) * HOUR; // waits add up: each follow-up waits after the one before
-      jobs.push({ ...base, kind: "follow-up", subject: step.subject, body: step.body, sendAt: at });
+      jobs.push({ ...base, kind: "follow-up", subject: fill(step.subject), body: fill(step.body), sendAt: at });
     }
   }
   if (!jobs.length) return;
@@ -228,6 +236,7 @@ export async function processDueEmails(limit = 20) {
         text,
         html,
         replyTo: job.replyTo || undefined,
+        fromName: job.fromName || undefined,
         unsubscribeUrl: `${appUrl()}/api/unsubscribe/${job.unsubscribeToken}`,
         idempotencyKey: d.id,
       });

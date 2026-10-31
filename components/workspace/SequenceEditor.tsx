@@ -7,8 +7,10 @@
 
 import { useState } from "react";
 import { Clock, Mail, Plus, Save, Trash2 } from "lucide-react";
+import { BASE_TOKENS } from "@/lib/email-tokens";
 import { saveSequence, setSequenceActive } from "@/lib/workspace-client";
 import type { Sequence, SequenceStep } from "@/lib/workspace-data";
+import TokenInput from "./TokenInput";
 
 const MAX_FOLLOW_UPS = 5;
 
@@ -17,8 +19,6 @@ type Message = { kind: "ok" | "error"; text: string };
 
 const inputCls =
   "h-[50px] w-full rounded-xl border border-[#e3e8f0] bg-white px-4 text-base text-[#0b1437] shadow-sm outline-none transition placeholder:text-[#9aa3b5] focus:border-[#14246b] focus:ring-2 focus:ring-[#14246b]/10";
-const areaCls =
-  "min-h-[5.5rem] w-full resize-y rounded-xl border border-[#e3e8f0] bg-white px-4 py-3 text-base text-[#0b1437] shadow-sm outline-none transition placeholder:text-[#9aa3b5] focus:border-[#14246b] focus:ring-2 focus:ring-[#14246b]/10";
 
 function validateSteps(steps: SequenceStep[]) {
   const errors: Record<string, StepErrors> = {};
@@ -248,27 +248,28 @@ export default function SequenceEditor({
                 )}
 
                 <Field id={`${step.id}-subject`} label="Email subject" error={e.subject}>
-                  <input
+                  <TokenInput
                     id={`${step.id}-subject`}
                     value={step.subject}
-                    aria-invalid={!!e.subject}
-                    aria-describedby={e.subject ? `${step.id}-subject-error` : undefined}
-                    onChange={(ev) => update(step.id, { subject: ev.target.value }, "subject")}
-                    className={inputCls}
+                    invalid={!!e.subject}
+                    describedBy={e.subject ? `${step.id}-subject-error` : undefined}
+                    onChange={(v) => update(step.id, { subject: v }, "subject")}
+                    tokens={BASE_TOKENS}
                   />
                 </Field>
 
                 <Field id={`${step.id}-body`} label="Message" error={e.body}>
-                  <textarea
+                  <TokenInput
                     id={`${step.id}-body`}
+                    multiline
                     value={step.body}
-                    aria-invalid={!!e.body}
-                    aria-describedby={e.body ? `${step.id}-body-error` : undefined}
-                    onChange={(ev) => update(step.id, { body: ev.target.value }, "body")}
-                    className={areaCls}
+                    invalid={!!e.body}
+                    describedBy={e.body ? `${step.id}-body-error` : undefined}
+                    onChange={(v) => update(step.id, { body: v }, "body")}
+                    tokens={BASE_TOKENS}
                   />
-                                    <p className="mt-1.5 text-xs text-[#5b6478]">
-                    Use {"{{name}}"} for the person&apos;s first name and {"{{form}}"} for the form&apos;s title.
+                  <p className="mt-1.5 text-xs text-[#5b6478]">
+                    Click a button to add the person&apos;s own name or the form&apos;s title where your cursor is.
                   </p>
                 </Field>
               </div>
@@ -305,18 +306,6 @@ export default function SequenceEditor({
           </p>
         )}
       </div>
-
-      {/* Other channels */}
-      {/* <div className="mt-12 grid gap-5 sm:grid-cols-2">
-        {["WhatsApp", "SMS"].map((channel) => (
-          <section key={channel} className="rounded-2xl border border-[#e3e8f0] bg-white p-7">
-            <h2 className="text-xl font-semibold tracking-tight text-[#0b1437]">{channel}</h2>
-            <p className="mt-3 text-base leading-relaxed text-[#5b6478]">
-              Not connected. A provider, verified sender and opt-in consent are required before sending.
-            </p>
-          </section>
-        ))}
-      </div> */}
     </>
   );
 }

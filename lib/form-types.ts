@@ -65,7 +65,13 @@ export type AfterSubmit = {
   fallbackUrl: string;
 };
 
-export type ConfirmationEmail = { enabled: boolean; subject: string; message: string };
+export type ConfirmationEmail = {
+  enabled: boolean;
+  /** The name people see as the sender. Empty means the form owner's own name. */
+  fromName: string;
+  subject: string;
+  message: string;
+};
 
 export type ThemeId = "navy" | "sand" | "green" | "berry" | "black";
 export type FontId = "clean" | "classic" | "bold";
@@ -250,6 +256,7 @@ export const DEFAULT_AFTER_SUBMIT: AfterSubmit = {
 
 export const DEFAULT_CONFIRMATION_EMAIL: ConfirmationEmail = {
   enabled: false,
+  fromName: "",
   subject: "Thanks for your response",
   message: "We received your response. Thank you for joining us.",
 };
