@@ -84,7 +84,7 @@ const FAQS = [
     a: "Builder, Creator and Influencer include custom branding. Free forms use the standard EventFlow appearance.",
   },
   {
-    q: "Are payments and messages live?",
+    q: "Can i use AI to generate forms in free mode?",
     a: "Not yet. Checkout and follow-up integrations are clearly labelled simulations until a real payment or messaging provider is configured.",
   },
 ];

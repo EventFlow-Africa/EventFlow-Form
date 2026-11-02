@@ -16,6 +16,19 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Never let browsers or proxies keep a copy of the admin pages or admin API responses.
+  async headers() {
+    return [
+      {
+        source: "/admin/:path*",
+        headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }],
+      },
+      {
+        source: "/api/admin/:path*",
+        headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }],
+      },
+    ];
+  },
 };
 
 export default nextConfig;
