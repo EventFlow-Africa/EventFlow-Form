@@ -75,6 +75,8 @@ export async function enqueueEmailsForResponse(input: {
     renderTokens(text, { fields: form.fields, answers, formTitle: form.title || "your form" });
 
   const token = randomBytes(18).toString("base64url");
+  // Emails from the sequence use the sequence's own sender name, otherwise the form's.
+  const seqFrom = sequence?.fromName?.trim() || fromName;
   const now = Date.now();
   const base = {
     workspaceId,
@@ -96,13 +98,10 @@ export async function enqueueEmailsForResponse(input: {
   if (sequenceOn && sequence) {
     let at = now;
     for (const step of sequence.steps) {
-      if (step.kind === "confirmation") {
-        // A form's own confirmation email replaces step 1, so nobody gets two.
-        if (!formConfirmation) jobs.push({ ...base, kind: "sequence-confirmation", subject: fill(step.subject), body: fill(step.body), sendAt: now });
-        continue;
-      }
+      // The confirmation email is the form's own setting. A sequence is only the emails that follow it.
+      if (step.kind === "confirmation") continue;
       at += (step.waitHours ?? 24) * HOUR; // waits add up: each follow-up waits after the one before
-      jobs.push({ ...base, kind: "follow-up", subject: fill(step.subject), body: fill(step.body), sendAt: at });
+      jobs.push({ ...base, fromName: seqFrom, kind: "follow-up", subject: fill(step.subject), body: fill(step.body), sendAt: at });
     }
   }
   if (!jobs.length) return;
@@ -113,6 +112,55 @@ export async function enqueueEmailsForResponse(input: {
     batch.set(queue.doc(), {
       ...j,
       sendAt: Timestamp.fromMillis(j.sendAt),
+      lockedUntil: Timestamp.fromMillis(0),
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  }
+  await batch.commit();
+}
+
+/** Emails the form's owner (or the people they chose) when someone submits. Off unless the owner switched it on. */
+export async function enqueueOwnerNotification(input: { workspaceId: string; form: FormDoc; responseId: string; answers: Answers }) {
+  if (!isEmailConfigured()) return;
+  const { workspaceId, form, responseId, answers } = input;
+  const n = form.notifications;
+  if (!n?.enabled || !n.emails?.length) return;
+
+  const lines = form.fields
+    .filter((f) => f.type !== "heading")
+    .flatMap((f) => {
+      const v = answerText(f, answers);
+      return v ? [`${f.label || "Question"}: ${v}`] : [];
+    });
+  const title = form.title || "your form";
+  const body = [
+    `Someone just filled in "${title}".`,
+    "",
+    ...(lines.length ? lines : ["(They left every question empty.)"]),
+    "",
+    `See all responses: ${appUrl()}/dashboard/forms/${form.id}?tab=responses`,
+  ]
+    .join("\n")
+    .slice(0, 9000);
+
+  const emailField = form.fields.find((f) => f.type === "email");
+  const raw = emailField ? answers[emailField.id] : undefined;
+  const replyTo = typeof raw === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw.trim()) ? raw.trim() : "";
+
+  const batch = adminDb.batch();
+  for (const to of n.emails.slice(0, 5)) {
+    batch.set(queue.doc(), {
+      workspaceId,
+      formId: form.id,
+      formTitle: title,
+      responseId,
+      to,
+      subject: `New response: ${title}`.slice(0, 200),
+      body,
+      replyTo,
+      kind: "owner-notice",
+      attempts: 0,
+      sendAt: Timestamp.now(),
       lockedUntil: Timestamp.fromMillis(0),
       createdAt: FieldValue.serverTimestamp(),
     });
@@ -209,7 +257,10 @@ export async function processDueEmails(limit = 20) {
       continue;
     }
 
-    if (await isSuppressed(job.workspaceId, job.to)) {
+    // "Someone submitted your form" emails go to the owner, so there is no unsubscribe list or sequence to check.
+    const notice = job.kind === "owner-notice";
+
+    if (!notice && (await isSuppressed(job.workspaceId, job.to))) {
       await d.ref.delete();
       await log(job, "cancelled", "Unsubscribed");
       continue;
@@ -225,9 +276,16 @@ export async function processDueEmails(limit = 20) {
     }
 
     const vars = { name: String(job.name ?? ""), form: String(job.formTitle ?? "") };
-    const subject = render(String(job.subject), vars).replace(/[\r\n]+/g, " ").slice(0, 200);
+    const subject = notice
+      ? String(job.subject).replace(/[\r\n]+/g, " ").slice(0, 200)
+      : render(String(job.subject), vars).replace(/[\r\n]+/g, " ").slice(0, 200);
     const pageUrl = `${appUrl()}/unsubscribe/${job.unsubscribeToken}`;
-    const { text, html } = build(render(String(job.body), vars), vars.form, pageUrl);
+    const { text, html } = notice
+      ? {
+          text: String(job.body),
+          html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#0b1437">${esc(String(job.body)).replace(/\n/g, "<br>")}</div>`,
+        }
+      : build(render(String(job.body), vars), vars.form, pageUrl);
 
     try {
       await sendEmail({
@@ -236,8 +294,8 @@ export async function processDueEmails(limit = 20) {
         text,
         html,
         replyTo: job.replyTo || undefined,
-        fromName: job.fromName || undefined,
-        unsubscribeUrl: `${appUrl()}/api/unsubscribe/${job.unsubscribeToken}`,
+        fromName: notice ? "EventFlow Forms" : job.fromName || undefined,
+        ...(notice ? {} : { unsubscribeUrl: `${appUrl()}/api/unsubscribe/${job.unsubscribeToken}` }),
         idempotencyKey: d.id,
       });
       await d.ref.delete();

@@ -6,7 +6,7 @@
 */
 
 import { useState } from "react";
-import { Clock, Mail, Plus, Save, Trash2 } from "lucide-react";
+import { Clock, Plus, Save, Trash2 } from "lucide-react";
 import { BASE_TOKENS } from "@/lib/email-tokens";
 import { saveSequence, setSequenceActive } from "@/lib/workspace-client";
 import type { Sequence, SequenceStep } from "@/lib/workspace-data";
@@ -26,11 +26,9 @@ function validateSteps(steps: SequenceStep[]) {
     const e: StepErrors = {};
     if (!s.subject.trim()) e.subject = "Add a subject.";
     if (!s.body.trim()) e.body = "Add a message.";
-    if (s.kind === "follow-up") {
-      const h = s.waitHours;
-      if (h === undefined || !Number.isInteger(h) || h < 1 || h > 720) {
-        e.waitHours = "Enter a whole number of hours from 1 to 720.";
-      }
+    const h = s.waitHours;
+    if (h === undefined || !Number.isInteger(h) || h < 1 || h > 720) {
+      e.waitHours = "Enter a whole number of hours from 1 to 720.";
     }
     if (Object.keys(e).length) errors[s.id] = e;
   }
@@ -75,13 +73,14 @@ export default function SequenceEditor({
   emailProviderConnected: boolean;
 }) {
   const [steps, setSteps] = useState<SequenceStep[]>(initial.steps);
+  const [fromName, setFromName] = useState(initial.fromName ?? "");
   const [active, setActive] = useState(initial.active);
   const [errors, setErrors] = useState<Record<string, StepErrors>>({});
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<"save" | "toggle" | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
 
-  const followUps = steps.filter((s) => s.kind === "follow-up").length;
+  const followUps = steps.length;
 
   const update = (id: string, patch: Partial<SequenceStep>, field?: keyof StepErrors) => {
     setSteps((list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
@@ -119,6 +118,10 @@ export default function SequenceEditor({
 
   const save = async () => {
     setMessage(null);
+    if (steps.length === 0) {
+      setMessage({ kind: "error", text: "Add at least one email, then save." });
+      return;
+    }
     const found = validateSteps(steps);
     setErrors(found);
     if (Object.keys(found).length) {
@@ -127,7 +130,7 @@ export default function SequenceEditor({
     }
     setBusy("save");
     try {
-      await saveSequence(formId, { trigger: "form_submitted", active, steps });
+      await saveSequence(formId, { trigger: "form_submitted", active, fromName: fromName.trim(), steps });
       setDirty(false);
       setMessage({ kind: "ok", text: "Sequence saved." });
     } catch (err) {
@@ -203,55 +206,81 @@ export default function SequenceEditor({
         )}
       </div>
 
+      {/* Sender name */}
+      <div className="mt-8 max-w-xl">
+        <label htmlFor="sequence-from" className="mb-2 block text-base font-medium text-[#0b1437]">
+          Sender name
+        </label>
+        <input
+          id="sequence-from"
+          value={fromName}
+          maxLength={60}
+          placeholder="e.g. Lagos Tech Meetup"
+          onChange={(ev) => {
+            setFromName(ev.target.value);
+            setDirty(true);
+            setMessage(null);
+          }}
+          className={inputCls}
+        />
+        <p className="mt-1.5 text-xs text-[#5b6478]">
+          People see this name as the sender of these emails. Leave it empty to use the sender name from the form&apos;s
+          settings, or your own name. Replies go to your account email.
+        </p>
+      </div>
+
+      <div className="mt-8 rounded-2xl border border-[#c9d6f5] bg-[#eaf0fd] px-6 py-5">
+        <p className="text-base font-semibold text-[#0b1437]">How this works with the confirmation email</p>
+        <p className="mt-1 text-base text-[#0b1437]">
+          The confirmation email people get as soon as they submit is set in this form&apos;s Settings (After submit). The
+          emails below are the follow-ups that come after it, one by one, each after the wait you choose.
+        </p>
+      </div>
+
       {/* Steps */}
       <ol className="mt-8 space-y-10">
         {steps.map((step, i) => {
           const e = errors[step.id] ?? {};
-          const isConfirmation = step.kind === "confirmation";
-          const Icon = isConfirmation ? Mail : Clock;
+          const Icon = Clock;
           return (
             <li key={step.id} className="border-l-[3px] border-[#2a55d4] pl-7">
               <div className="flex items-center justify-between gap-4">
                 <h2 className="flex items-center gap-3 text-xl font-semibold tracking-tight text-[#0b1437]">
                   <Icon className="size-5" aria-hidden />
-                  Step {i + 1}: {isConfirmation ? "Confirmation" : "Follow-up"}
+                  Email {i + 1}
                 </h2>
-                {!isConfirmation && (
-                  <button
-                    type="button"
-                    onClick={() => removeStep(step.id)}
-                    aria-label={`Remove step ${i + 1}`}
-                    className="grid size-9 place-items-center rounded-lg text-[#0b1437] transition hover:bg-white hover:text-red-600"
-                  >
-                    <Trash2 className="size-5" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => removeStep(step.id)}
+                  aria-label={`Remove email ${i + 1}`}
+                  className="grid size-9 place-items-center rounded-lg text-[#0b1437] transition hover:bg-white hover:text-red-600"
+                >
+                  <Trash2 className="size-5" />
+                </button>
               </div>
 
               <div className="mt-6 space-y-6">
-                {!isConfirmation && (
-                  <Field id={`${step.id}-wait`} label="Wait (hours)" error={e.waitHours}>
-                    <input
-                      id={`${step.id}-wait`}
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={720}
-                      step={1}
-                      value={step.waitHours ?? ""}
-                      aria-invalid={!!e.waitHours}
-                      aria-describedby={e.waitHours ? `${step.id}-wait-error` : undefined}
-                      onChange={(ev) =>
-                        update(
-                          step.id,
-                          { waitHours: ev.target.value === "" ? undefined : Number(ev.target.value) },
-                          "waitHours",
-                        )
-                      }
-                      className={inputCls}
-                    />
-                  </Field>
-                )}
+                <Field id={`${step.id}-wait`} label={i === 0 ? "Send this many hours after the form is submitted" : "Send this many hours after the previous email"} error={e.waitHours}>
+                  <input
+                    id={`${step.id}-wait`}
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={720}
+                    step={1}
+                    value={step.waitHours ?? ""}
+                    aria-invalid={!!e.waitHours}
+                    aria-describedby={e.waitHours ? `${step.id}-wait-error` : undefined}
+                    onChange={(ev) =>
+                      update(
+                        step.id,
+                        { waitHours: ev.target.value === "" ? undefined : Number(ev.target.value) },
+                        "waitHours",
+                      )
+                    }
+                    className={inputCls}
+                  />
+                </Field>
 
                 <Field id={`${step.id}-subject`} label="Email subject" error={e.subject}>
                   <TokenInput
@@ -292,7 +321,7 @@ export default function SequenceEditor({
           disabled={followUps >= MAX_FOLLOW_UPS}
           className="inline-flex h-[50px] items-center gap-2.5 rounded-xl border border-[#e3e8f0] bg-white px-5 text-base font-medium text-[#0b1437] shadow-sm transition hover:border-[#14246b] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Plus className="size-5" aria-hidden /> Add follow-up
+          <Plus className="size-5" aria-hidden /> Add email
         </button>
         <button
           type="button"
@@ -312,7 +341,6 @@ export default function SequenceEditor({
           </p>
         )}
       </div>
-
     </>
   );
 }

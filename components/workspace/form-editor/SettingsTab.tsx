@@ -64,12 +64,17 @@ export default function SettingsTab({
   const [slug, setSlug] = useState(form.slug);
   const [slugBusy, setSlugBusy] = useState(false);
   const [embedOpen, setEmbedOpen] = useState(false);
+  const [embedKind, setEmbedKind] = useState<"iframe" | "script" | "popup" | "link">("iframe");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const av = form.availability;
   const [scheduleOn, setScheduleOn] = useState(!!(av.opensAt || av.closesAt));
   const setAvailability = (patch: Partial<Availability>) =>
     update((f) => ({ ...f, availability: { ...f.availability, ...patch } }));
+  const [notifyText, setNotifyText] = useState(form.notifications.emails.join(", "));
+  const setNotify = (patch: Partial<FormDoc["notifications"]>) =>
+    update((f) => ({ ...f, notifications: { ...f.notifications, ...patch } }));
+  const validNotify = form.notifications.emails.filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e));
   const hasEmailQuestion = form.fields.some((f) => f.type === "email");
   const emailRequired = form.fields.some((f) => f.type === "email" && f.required);
   const badWindow = !!(av.opensAt && av.closesAt && Date.parse(av.closesAt) <= Date.parse(av.opensAt));
@@ -121,7 +126,31 @@ export default function SettingsTab({
     }
   };
 
-  const embedCode = `<iframe src="${form.publicUrl}" width="100%" height="700" style="border:0;" title="${(form.title || "Form").replace(/"/g, "&quot;")}" loading="lazy"></iframe>`;
+  const escAttr = (v: string) => v.replace(/"/g, "&quot;");
+  const appOrigin = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "") || (typeof window !== "undefined" ? window.location.origin : "");
+  const EMBED: Record<typeof embedKind, { tab: string; help: string; code: string }> = {
+    iframe: {
+      tab: "iFrame",
+      help: "The simplest way. Paste it where you want the form to appear. The height is fixed, so change 700 if you need more room.",
+      code: `<iframe src="${form.publicUrl}" width="100%" height="700" style="border:0;" title="${escAttr(form.title || "Form")}" loading="lazy"></iframe>`,
+    },
+    script: {
+      tab: "JavaScript",
+      help: "The form grows and shrinks to fit its questions, so there is no scrollbar inside the page.",
+      code: `<div data-eventflow-form="${form.publicUrl}"></div>\n<script src="${appOrigin}/embed.js" async></script>`,
+    },
+    popup: {
+      tab: "Pop-up",
+      help: "A button that opens the form in a pop-up window over your page. Change the button's text and style as you like.",
+      code: `<button type="button" data-eventflow-popup="${form.publicUrl}">${escAttr(form.submitText && form.submitText !== "Submit" ? form.submitText : "Open the form")}</button>\n<script src="${appOrigin}/embed.js" async></script>`,
+    },
+    link: {
+      tab: "Link",
+      help: "A plain link you can put in any text, button or email.",
+      code: `<a href="${form.publicUrl}" target="_blank" rel="noopener">${escAttr(form.title || "Fill in the form")}</a>`,
+    },
+  };
+  const embedCode = EMBED[embedKind].code;
 
   const confirmDelete = async () => {
     setDeleting(true);
@@ -280,6 +309,35 @@ export default function SettingsTab({
       </Section>
 
       <Section
+        title="Notifications"
+        description="Get an email when someone submits this form. Free on every plan."
+      >
+        <Switch
+          label="Email me when someone submits"
+          checked={form.notifications.enabled}
+          onChange={(v) => setNotify({ enabled: v })}
+          hint="Off by default. Each email lists the person's answers."
+        />
+        {form.notifications.enabled && (
+          <div>
+            <TextArea
+              label="Send notifications to"
+              placeholder="you@example.com, team@example.com"
+              value={notifyText}
+              onChange={(e) => {
+                setNotifyText(e.target.value);
+                setNotify({ emails: e.target.value.split(/[\s,;]+/).filter(Boolean).slice(0, 5) });
+              }}
+              hint="Use your own email, a team member's, or several, separated by commas. Up to 5 addresses."
+            />
+            {validNotify.length === 0 && (
+              <p className="mt-2 text-xs text-[#b45309]">Add at least one valid email address, or no notification will be sent.</p>
+            )}
+          </div>
+        )}
+      </Section>
+
+      <Section
         title="Sharing"
         description={live ? "Share this link or QR code anywhere. It works on every plan." : "Publish the form to make the link and QR code work."}
       >
@@ -320,13 +378,32 @@ export default function SettingsTab({
           onClose={() => setEmbedOpen(false)}
           maxWidth="max-w-2xl"
         >
+          <div role="tablist" aria-label="Embed type" className="mb-4 flex flex-wrap gap-2">
+            {(Object.keys(EMBED) as (keyof typeof EMBED)[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={embedKind === k}
+                onClick={() => setEmbedKind(k)}
+                className={`rounded-lg border px-3.5 py-2 text-sm font-medium transition ${
+                  embedKind === k
+                    ? "border-[#14246b] bg-[#14246b] text-white"
+                    : "border-[#e3e8f0] bg-white text-[#0b1437] hover:border-[#14246b]"
+                }`}
+              >
+                {EMBED[k].tab}
+              </button>
+            ))}
+          </div>
+          <p className="mb-3 text-sm text-[#5b6478]">{EMBED[embedKind].help}</p>
           <label htmlFor="embed-code" className="sr-only">
             Embed code
           </label>
           <textarea
             id="embed-code"
             readOnly
-            rows={4}
+            rows={5}
             value={embedCode}
             onFocus={(e) => e.currentTarget.select()}
             className="w-full resize-none rounded-xl border border-[#e3e8f0] bg-[#f7f9fd] p-4 font-mono text-[13px] text-[#0b1437] outline-none"

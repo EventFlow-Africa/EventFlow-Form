@@ -13,13 +13,17 @@ import {
   FONTS,
   HINTS,
   NAME_PARTS,
+  OTHER_VALUE,
   THEMES,
+  acceptsOther,
   filterInput,
   filterNamePart,
   filterPostal,
   hasBlocked,
   isMediaUrl,
   optionsFor,
+  otherKey,
+  otherLabelOf,
   partKey,
   redirectTarget,
   validateAnswers,
@@ -307,6 +311,27 @@ export default function FormRenderer({ form, preview = false, branding = true, o
     clearError(id);
   };
 
+  /** The text box that opens when someone picks the "Other" choice. */
+  const setOther = (f: FormField, value: string) => {
+    setAnswers((a) => ({ ...a, [otherKey(f.id)]: value.slice(0, 300) }));
+    clearError(f.id);
+  };
+  const otherBox = (f: FormField) => {
+    const typed = answers[otherKey(f.id)];
+    return (
+      <input
+        id={`q-${f.id}-other`}
+        value={typeof typed === "string" ? typed : ""}
+        maxLength={300}
+        autoFocus
+        placeholder="Type your answer"
+        aria-label={`${f.label}: ${otherLabelOf(f)}`}
+        onChange={(e) => setOther(f, e.target.value)}
+        className={`${inputCls} mt-2`}
+      />
+    );
+  };
+
   /** Plain boxes (phone, number, email and so on): only allowed characters get in. */
   const setSimple = (f: FormField, raw: string) => {
     if ((f.type === "tel" && hasBlocked("tel", raw)) || (f.type === "number" && hasBlocked("number", raw))) {
@@ -419,14 +444,18 @@ export default function FormRenderer({ form, preview = false, branding = true, o
         );
       case "dropdown":
         return (
-          <select id={id} value={text} onChange={(e) => set(f.id, e.target.value)} className={inputCls} {...aria}>
-            <option value="">Select an option</option>
-            {optionsFor(f).map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
+          <>
+            <select id={id} value={text} onChange={(e) => set(f.id, e.target.value)} className={inputCls} {...aria}>
+              <option value="">Select an option</option>
+              {optionsFor(f).map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+              {acceptsOther(f) && <option value={OTHER_VALUE}>{otherLabelOf(f)}</option>}
+            </select>
+            {acceptsOther(f) && text === OTHER_VALUE && otherBox(f)}
+          </>
         );
       case "single":
       case "yesno":
@@ -445,6 +474,22 @@ export default function FormRenderer({ form, preview = false, branding = true, o
                 {o}
               </label>
             ))}
+            {acceptsOther(f) && (
+              <>
+                <label className={`flex items-center gap-3 text-base ${INK}`}>
+                  <input
+                    type="radio"
+                    name={id}
+                    checked={text === OTHER_VALUE}
+                    onChange={() => set(f.id, OTHER_VALUE)}
+                    style={{ accentColor: accent }}
+                    className="size-4"
+                  />
+                  {otherLabelOf(f)}
+                </label>
+                {text === OTHER_VALUE && otherBox(f)}
+              </>
+            )}
           </div>
         );
       case "multiple": {
@@ -463,6 +508,23 @@ export default function FormRenderer({ form, preview = false, branding = true, o
                 {o}
               </label>
             ))}
+            {acceptsOther(f) && (
+              <>
+                <label className={`flex items-center gap-3 text-base ${INK}`}>
+                  <input
+                    type="checkbox"
+                    checked={picked.includes(OTHER_VALUE)}
+                    onChange={() =>
+                      set(f.id, picked.includes(OTHER_VALUE) ? picked.filter((x) => x !== OTHER_VALUE) : [...picked, OTHER_VALUE])
+                    }
+                    style={{ accentColor: accent }}
+                    className="size-4"
+                  />
+                  {otherLabelOf(f)}
+                </label>
+                {picked.includes(OTHER_VALUE) && otherBox(f)}
+              </>
+            )}
           </div>
         );
       }
@@ -525,7 +587,7 @@ const wrapperStyle: CustomCSSProperties = {
 
   const brandLogo = (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={logo} alt="" className="h-10 w-auto" />
+    <img src={logo} alt="" className="h-16 w-auto max-w-[75%] object-contain object-left sm:h-20" />
   );
 
   return (

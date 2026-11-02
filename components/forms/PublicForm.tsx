@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import FormRenderer from "@/components/forms/FormRenderer";
 import TurnstileWidget, { captchaEnabled, type TurnstileHandle } from "@/components/forms/TurnstileWidget";
 import type { Answers, FormDoc } from "@/lib/form-types";
@@ -8,6 +8,25 @@ import type { Answers, FormDoc } from "@/lib/form-types";
 export default function PublicForm({ form, branding }: { form: FormDoc; branding: boolean }) {
   const token = useRef("");
   const widget = useRef<TurnstileHandle>(null);
+
+  // When this form is shown inside another website (the JavaScript embed), tell that page how tall it is
+  // so it can resize the frame and avoid a scrollbar. Only a number is sent.
+  useEffect(() => {
+    if (window.parent === window) return;
+    const main = document.querySelector("main");
+    const box = main?.firstElementChild;
+    if (!main || !box) return;
+
+    const send = () => {
+      const cs = getComputedStyle(main);
+      const height = Math.ceil(box.getBoundingClientRect().height + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom));
+      window.parent.postMessage({ type: "eventflow:height", height }, "*");
+    };
+    const observer = new ResizeObserver(send);
+    observer.observe(box);
+    send();
+    return () => observer.disconnect();
+  }, []);
 
   const submit = async (answers: Answers, extra?: { website?: string }) => {
     if (captchaEnabled && !token.current) {

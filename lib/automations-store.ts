@@ -21,9 +21,13 @@ const obj = (v: unknown): Record<string, unknown> =>
 export async function getSequence(workspaceId: string, formId?: string): Promise<Sequence | null> {
   const snap = await docFor(workspaceId, formId).get();
   if (!snap.exists) return null;
-  const steps = Array.isArray(snap.get("steps")) ? (snap.get("steps") as SequenceStep[]) : [];
+  // Older sequences had a "confirmation" first step. That email now lives only in the form's own settings.
+  const steps = Array.isArray(snap.get("steps"))
+    ? (snap.get("steps") as SequenceStep[]).filter((s) => s.kind !== "confirmation")
+    : [];
   if (!steps.length) return null;
-  return { trigger: "form_submitted", active: formId ? snap.get("active") === true : false, steps };
+  const fromName = typeof snap.get("fromName") === "string" ? (snap.get("fromName") as string) : "";
+  return { trigger: "form_submitted", active: formId ? snap.get("active") === true : false, fromName, steps };
 }
 
 /** Which forms have a saved sequence, and which of those are switched on. */
@@ -54,13 +58,13 @@ async function assertOwnForm(workspaceId: string, formId: unknown): Promise<stri
 /** Checks everything the browser sent. The active switch is never taken from here. */
 function sanitizeSequence(input: unknown): SequenceStep[] {
   const raw = Array.isArray(obj(input).steps) ? (obj(input).steps as unknown[]) : [];
-  if (raw.length < 1 || raw.length > 6) {
-    throw new HttpError(400, "A sequence is one confirmation email plus up to 5 follow-ups.");
+  if (raw.length < 1 || raw.length > 5) {
+    throw new HttpError(400, "A sequence has between 1 and 5 emails.");
   }
 
   return raw.map((r, i): SequenceStep => {
     const s = obj(r);
-    const kind = i === 0 ? "confirmation" : "follow-up";
+    const kind = "follow-up" as const;
     const subject = typeof s.subject === "string" ? s.subject.replace(/[\r\n]+/g, " ").trim().slice(0, 200) : "";
     const body = typeof s.body === "string" ? s.body.trim().slice(0, 5000) : "";
     if (!subject || !body) throw new HttpError(400, `Email ${i + 1} needs a subject and a message.`);
@@ -79,12 +83,18 @@ function sanitizeSequence(input: unknown): SequenceStep[] {
   });
 }
 
+/** The name people see as the sender of this sequence's emails. Empty means the form's sender name. */
+function sanitizeFromName(input: unknown): string {
+  const v = obj(input).fromName;
+  return typeof v === "string" ? v.replace(/["<>\\\r\n,;]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) : "";
+}
+
 export async function saveSequenceFor(workspaceId: string, formId: unknown, input: unknown) {
   await assertPlan(workspaceId);
   const id = await assertOwnForm(workspaceId, formId);
   const steps = sanitizeSequence(input);
   await docFor(workspaceId, id).set(
-    { workspaceId, formId: id, trigger: "form_submitted", steps, updatedAt: FieldValue.serverTimestamp() },
+    { workspaceId, formId: id, trigger: "form_submitted", fromName: sanitizeFromName(input), steps, updatedAt: FieldValue.serverTimestamp() },
     { merge: true },
   );
 }

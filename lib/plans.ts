@@ -41,6 +41,8 @@ export const PLANS: Plan[] = [
       "100 submissions / month",
       "1 workspace member",
       "AI form builder & templates",
+      "External redirects",
+      "Embed on your website",
       "EventFlow standard branding",
     ],
   },
@@ -78,7 +80,7 @@ export const PLANS: Plan[] = [
       "Custom branding & watermark removal",
       "External redirects",
       "Contacts & confirmation email",
-      "Conditional redirects & embedding",
+      "Conditional redirects",
       "Custom domains",
       "Team permissions",
     ],
@@ -98,7 +100,7 @@ export const PLANS: Plan[] = [
       "Custom branding & watermark removal",
       "External redirects",
       "Contacts & confirmation email",
-      "Conditional redirects & embedding",
+      "Conditional redirects",
       "Custom domains & email sequences",
       "Team permissions",
     ],
@@ -128,10 +130,10 @@ export function capabilitiesFor(planId: string): Capabilities {
   const rank = ["free", "builder", "creator", "influencer"].indexOf(planId);
   return {
     branding: rank >= 1,
-    redirects: rank >= 1,
+    redirects: true, // external redirects are free on every plan
     confirmationEmail: rank >= 1,
     conditionalRedirects: rank >= 2,
-    embed: rank >= 2,
+    embed: true, // embedding on other websites is free on every plan
   };
 }
 
@@ -139,7 +141,7 @@ export function capabilitiesFor(planId: string): Capabilities {
 export const hasAutomations = (planId: string) => ["influencer"].includes(planId);
 
 
-/** Embedding forms on other websites is included from Creator upwards. */
+/** Embedding forms on other websites is free on every plan. */
 export const hasEmbedding = (planId: string) => capabilitiesFor(planId).embed;
 
 /** Custom domains are included from Creator upwards. */

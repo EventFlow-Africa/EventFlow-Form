@@ -1,6 +1,7 @@
 import {
   DEFAULT_AFTER_SUBMIT,
   DEFAULT_AVAILABILITY,
+  DEFAULT_NOTIFICATIONS,
   DEFAULT_CONFIRMATION_EMAIL,
   DEFAULT_PARTS,
   FONTS,
@@ -8,10 +9,12 @@ import {
   THEMES,
   TYPE_LABEL,
   allowedParts,
+  hasOptions,
   isMediaUrl,
   isWebUrl,
   type AfterSubmit,
   type Availability,
+  type Notifications,
   type FieldType,
   type FontId,
   type FormDoc,
@@ -34,7 +37,7 @@ export type EditableForm = Pick<
   FormDoc,
   | "title" | "description" | "purpose" | "submitText" | "showLogo" | "showIcons" | "designId" | "kicker" | "tagline"
   | "logoUrl" | "headerImageUrl" | "backgroundImageUrl" | "theme" | "font" | "fields" | "afterSubmit"
-  | "confirmationEmail" | "closedMessage" | "availability"
+  | "confirmationEmail" | "closedMessage" | "availability" | "notifications"
 >;
 
 const FIELD_TYPES = Object.keys(TYPE_LABEL) as FieldType[];
@@ -81,6 +84,8 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
       required: type === "heading" ? false : f.required === true,
       options: Array.isArray(f.options) ? f.options.slice(0, 50).map((o) => str(o, 200)) : [],
       parts,
+      allowOther: hasOptions(type) && f.allowOther === true,
+      otherLabel: str(f.otherLabel, 40).trim() || "Other",
     });
   }
 
@@ -127,6 +132,17 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
     onePerPerson: av.onePerPerson === true,
   };
 
+  /* notifications: who gets an email when someone submits (off by default) */
+  const nf = obj(d.notifications);
+  const emails = [
+    ...new Set(
+      (Array.isArray(nf.emails) ? nf.emails : [])
+        .map((x) => str(x, 254).trim().toLowerCase())
+        .filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x)),
+    ),
+  ].slice(0, 5);
+  const notifications: Notifications = { ...DEFAULT_NOTIFICATIONS, enabled: nf.enabled === true, emails };
+
   /* design: Free forms keep the EventFlow look */
   const theme: ThemeId = caps.branding && typeof d.theme === "string" && d.theme in THEMES ? (d.theme as ThemeId) : "navy";
   const font: FontId = caps.branding && typeof d.font === "string" && d.font in FONTS ? (d.font as FontId) : "clean";
@@ -151,5 +167,6 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
     confirmationEmail,
     closedMessage: str(d.closedMessage, 500, "This form is no longer accepting responses."),
     availability,
+    notifications,
   };
 }

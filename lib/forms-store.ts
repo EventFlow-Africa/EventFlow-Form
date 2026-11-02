@@ -3,10 +3,13 @@ import { AggregateField, FieldValue, type DocumentData, type DocumentReference, 
 import { adminDb } from "./firebase-admin";
 import {
   DEFAULT_CONFIRMATION_EMAIL,
+  OTHER_VALUE,
+  acceptsOther,
   answerText,
   availabilityState,
   blankForm,
   isComposite,
+  otherKey,
   partKey,
   validateAnswers,
   validateForPublish,
@@ -281,6 +284,14 @@ function cleanAnswers(fields: FormField[], raw: Record<string, unknown>): Answer
     } else if (typeof v === "string") {
       out[f.id] = v.trim().slice(0, f.type === "textarea" ? 5000 : 1000);
     }
+
+    // The text typed next to an "Other" choice. Kept only when that choice was actually picked.
+    if (acceptsOther(f)) {
+      const picked = out[f.id];
+      const usedOther = Array.isArray(picked) ? picked.includes(OTHER_VALUE) : picked === OTHER_VALUE;
+      const typed = usedOther ? text(raw[otherKey(f.id)], 300) : "";
+      if (typed) out[otherKey(f.id)] = typed;
+    }
   }
   return out;
 }
@@ -350,7 +361,10 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
   });
     // Emails (confirmation and follow-ups). A problem here never fails the person's submission.
   try {
-    const { enqueueEmailsForResponse, processDueEmails } = await import("./email-queue");
+    const { enqueueEmailsForResponse, enqueueOwnerNotification, processDueEmails } = await import("./email-queue");
+    // Tell the form's owner (or whoever they chose) about this response, if they switched that on.
+    await enqueueOwnerNotification({ workspaceId: ownerId, form, responseId: responseRef.id, answers });
+    after(() => processDueEmails(10).catch((err) => console.error("[email] couldn't send:", err)));
     // Don't let a public form be used to flood one person's inbox: skip the emails (not the response)
     // when the same address has already received 5 in the last hour.
     const emailIds = form.fields.filter((f) => f.type === "email").map((f) => f.id);

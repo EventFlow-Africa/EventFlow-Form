@@ -74,6 +74,8 @@ export type SequenceStep = {
 export type Sequence = {
   trigger: "form_submitted";
   active: boolean;
+  /** The name people see as the sender. Empty means the form's sender name. */
+  fromName?: string;
   steps: SequenceStep[];
 };
 
@@ -102,17 +104,11 @@ const DEFAULT_SEQUENCE: Sequence = {
   active: false,
   steps: [
     {
-      id: "confirmation",
-      kind: "confirmation",
-      subject: "Thanks for joining us",
-      body: "We've received your response. We're glad you're here.",
-    },
-    {
       id: "follow-up-1",
       kind: "follow-up",
       waitHours: 24,
       subject: "A quick follow-up",
-      body: "Here's a little more about what comes next.",
+      body: "Hi {{first_name}}, here's a little more about what comes next.",
     },
   ],
 };

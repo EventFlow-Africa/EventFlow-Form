@@ -48,6 +48,12 @@ function FieldPreview({ f }: { f: FormField }) {
           </li>
         ))}
         {opts.length > 4 && <li>+ {opts.length - 4} more</li>}
+        {f.allowOther && hasOptions(f.type) && (
+          <li className="flex items-center gap-2">
+            <span className={`size-3.5 border border-[#c5cde0] ${f.type === "multiple" ? "rounded" : "rounded-full"}`} />
+            {f.otherLabel?.trim() || "Other"} <span className="text-[#9aa3b5]">(with a text box)</span>
+          </li>
+        )}
       </ul>
     );
   }
@@ -181,6 +187,27 @@ function FieldPanel({
             <Plus className="size-4" aria-hidden /> Add option
           </button>
         </fieldset>
+      )}
+
+      {hasOptions(field.type) && (
+        <div className="space-y-3">
+          <Switch
+            label="Add an “Other” choice"
+            checked={field.allowOther === true}
+            onChange={(v) => onChange({ allowOther: v })}
+            hint="Shows a text box when picked, so people can type their own answer without another question."
+          />
+          {field.allowOther && (
+            <TextInput
+              label="Name of that choice"
+              maxLength={40}
+              placeholder="Other"
+              value={field.otherLabel ?? ""}
+              onChange={(ev) => onChange({ otherLabel: ev.target.value })}
+              hint="For example Other, Custom or Something else."
+            />
+          )}
+        </div>
       )}
 
       {kindGroup(field.type).length > 1 && (

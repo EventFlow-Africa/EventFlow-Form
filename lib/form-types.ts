@@ -41,6 +41,10 @@ export const allowedParts = (t: FieldType): string[] =>
 
 export type Answers = Record<string, string | string[]>;
 
+/** What is stored as the answer when someone picks the "Other" choice. Their typed text goes under "<questionId>:other". */
+export const OTHER_VALUE = "__other__";
+export const otherKey = (fieldId: string) => `${fieldId}:other`;
+
 export type FormField = {
   id: string;
   type: FieldType;
@@ -51,6 +55,10 @@ export type FormField = {
   options: string[];
   /** For Name and Address: which parts to collect, in order. Empty for other types. */
   parts: string[];
+  /** Choice questions: add an "Other" choice that shows a text box when picked */
+  allowOther?: boolean;
+  /** The name of that choice, e.g. "Other" or "Custom". Empty means "Other". */
+  otherLabel?: string;
 };
 
 export type AfterSubmit = {
@@ -64,6 +72,10 @@ export type AfterSubmit = {
   rules: { option: string; url: string }[];
   fallbackUrl: string;
 };
+
+/** Email the form owner (or their team) when someone submits. Off by default. */
+export type Notifications = { enabled: boolean; emails: string[] };
+export const DEFAULT_NOTIFICATIONS: Notifications = { enabled: false, emails: [] };
 
 export type ConfirmationEmail = {
   enabled: boolean;
@@ -129,6 +141,7 @@ export type FormDoc = {
   confirmationEmail: ConfirmationEmail;
   closedMessage: string;
   availability: Availability;
+  notifications: Notifications;
 };
 
 export type FormResponse = {
@@ -191,6 +204,9 @@ const SAME_KIND: FieldType[][] = [
 export const kindGroup = (t: FieldType) => SAME_KIND.find((g) => g.includes(t)) ?? [t];
 export const hasOptions = (t: FieldType) => t === "single" || t === "multiple" || t === "dropdown";
 export const takesPlaceholder = (t: FieldType) => ["text", "textarea", "email", "tel", "number", "url"].includes(t);
+/** Choice questions that can have an "Other" choice with a text box. */
+export const acceptsOther = (f: FormField) => f.allowOther === true && hasOptions(f.type);
+export const otherLabelOf = (f: FormField) => f.otherLabel?.trim() || "Other";
 export const optionsFor = (f: FormField) =>
   f.type === "yesno" ? ["Yes", "No"] : f.options.map((o) => o.trim()).filter(Boolean);
 
@@ -215,6 +231,7 @@ export function newField(type: FieldType): FormField {
 export function convertFieldType(f: FormField, type: FieldType): Partial<FormField> {
   const patch: Partial<FormField> = { type };
   if (hasOptions(type) && f.options.filter((o) => o.trim()).length < 2) patch.options = ["Option 1", "Option 2"];
+  if (!hasOptions(type) && f.allowOther) patch.allowOther = false;
   if (isComposite(type)) {
     patch.parts = f.type === type ? f.parts : [...(DEFAULT_PARTS[type] ?? [])];
     patch.placeholder = "";
@@ -310,6 +327,7 @@ export function blankForm(over: Partial<FormDoc> & Pick<FormDoc, "id">): FormDoc
     confirmationEmail: { ...DEFAULT_CONFIRMATION_EMAIL },
     closedMessage: "This form is no longer accepting responses.",
     availability: { ...DEFAULT_AVAILABILITY },
+    notifications: { ...DEFAULT_NOTIFICATIONS, emails: [] },
     ...over,
   };
 }
@@ -449,6 +467,10 @@ export function validateForPublish(form: FormDoc): string[] {
     problems.push("One response per person needs a required Email question.");
   }
 
+  if (form.notifications?.enabled && !form.notifications.emails.some((e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e))) {
+    problems.push("Add at least one valid email address in Notifications, or switch them off.");
+  }
+
   const a = form.afterSubmit;
   if (a.mode === "redirect" && !isWebUrl(a.redirectUrl)) {
     problems.push("Add a valid redirect link in After submit. It must start with https://");
@@ -504,7 +526,12 @@ export function validateAnswers(fields: FormField[], answers: Answers) {
       continue;
     }
     if (Array.isArray(v)) {
-      if (f.type !== "multiple" || v.some((x) => !optionsFor(f).includes(x))) errors[f.id] = "Choose from the options.";
+      const allowed = optionsFor(f);
+      if (f.type !== "multiple" || v.some((x) => !allowed.includes(x) && !(x === OTHER_VALUE && acceptsOther(f)))) {
+        errors[f.id] = "Choose from the options.";
+      } else if (v.includes(OTHER_VALUE) && !str(answers[otherKey(f.id)])) {
+        errors[f.id] = `Type your answer for "${otherLabelOf(f)}".`;
+      }
       continue;
     }
 
@@ -521,7 +548,11 @@ export function validateAnswers(fields: FormField[], answers: Answers) {
     } else if (f.type === "date") {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) errors[f.id] = "Choose a valid date.";
     } else if (f.type === "single" || f.type === "dropdown" || f.type === "yesno") {
-      if (!optionsFor(f).includes(s)) errors[f.id] = "Choose one of the options.";
+      if (s === OTHER_VALUE && acceptsOther(f)) {
+        if (!str(answers[otherKey(f.id)])) errors[f.id] = `Type your answer for "${otherLabelOf(f)}".`;
+      } else if (!optionsFor(f).includes(s)) {
+        errors[f.id] = "Choose one of the options.";
+      }
     }
   }
   return errors;
@@ -545,7 +576,15 @@ export function answerText(f: FormField, a: Answers): string {
       .join(", ");
   }
   const v = a[f.id];
-  return Array.isArray(v) ? v.join(", ") : (v ?? "");
+  return Array.isArray(v) ? v.map((x) => shownChoice(f, a, x)).join(", ") : shownChoice(f, a, v ?? "");
+}
+
+/** The "Other" choice is shown with what the person typed, e.g. "Other: 250ml". */
+function shownChoice(f: FormField, a: Answers, v: string): string {
+  if (v !== OTHER_VALUE) return v;
+  const typed = a[otherKey(f.id)];
+  const text = typeof typed === "string" ? typed.trim() : "";
+  return text ? `${otherLabelOf(f)}: ${text}` : otherLabelOf(f);
 }
 
 /** The spreadsheet columns a question produces (Name and Address get one column per part). */
@@ -568,7 +607,7 @@ export function fieldColumns(f: FormField): { header: string; value: (a: Answers
       header: f.label,
       value: (a: Answers) => {
         const v = a[f.id];
-        return Array.isArray(v) ? v.join("; ") : (v ?? "");
+        return Array.isArray(v) ? v.map((x) => shownChoice(f, a, x)).join("; ") : shownChoice(f, a, v ?? "");
       },
     },
   ];
