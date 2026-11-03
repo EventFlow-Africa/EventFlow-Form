@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import AdminShell from "@/components/admin/AdminShell";
 import { requireAdmin } from "@/lib/admin";
 
-/** Runs before anything streams, so a signed-out visitor gets a real redirect. */
 async function CookieGate({ children }: { children: React.ReactNode }) {
   // The admin area has its own cookie, separate from the customer app's __session.
   const hasCookie = Boolean((await cookies()).get("__admin_session")?.value);

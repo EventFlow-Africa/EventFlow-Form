@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { askBuilder } from "@/lib/ai-builder";
 import { authorize, failure } from "@/lib/api-auth";
-import { assertQuota, clearConversation, loadConversation, recordUse, saveTurn } from "@/lib/builder-store";
+import { assertQuota, clearConversation, loadConversation, loadLatestDraft, recordUse, saveTurn } from "@/lib/builder-store";
 import type { BuilderMessage } from "@/lib/workspace-data";
 
 export async function POST(request: Request) {
@@ -29,7 +29,8 @@ export async function POST(request: Request) {
     await assertQuota(auth.userId);
 
     const conversation = await loadConversation(auth.userId);
-    const lastDraft = [...conversation.messages].reverse().find((m) => m.draft)?.draft;
+    // The saved form, so "change the title" still works after closing the tab and coming back.
+    const lastDraft = await loadLatestDraft(auth.userId);
     const { text, draft } = await askBuilder({ history: conversation.messages, draft: lastDraft, message, mode });
 
     const userMessage: BuilderMessage = { id: crypto.randomUUID(), role: "user", text: message };

@@ -2,9 +2,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase-admin";
 import { HttpError } from "./forms-store";
 import { getPlatformSettings } from "./platform-settings";
-import type { BuilderConversation, BuilderMessage } from "./workspace-data";
+import type { BuilderConversation, BuilderMessage, FormDraft } from "./workspace-data";
 
-/** How many AI messages one person can send per day. */
 /** Default AI messages per person per day. The live value is set in Admin > Settings. */
 export const AI_DAILY_LIMIT = 40;
 
@@ -19,11 +18,26 @@ export async function loadConversation(uid: string): Promise<BuilderConversation
   return { conversationId: uid, messages };
 }
 
+/**
+ * The form being built, kept separately from the message list so it is never lost,
+ * even in a long chat where the message that produced it has scrolled out of the last 30.
+ */
+export async function loadLatestDraft(uid: string): Promise<FormDraft | undefined> {
+  const snap = await conversations.doc(uid).get();
+  if (!snap.exists) return undefined;
+  const saved = snap.get("draft") as FormDraft | null | undefined;
+  if (saved) return saved;
+  const messages = Array.isArray(snap.get("messages")) ? (snap.get("messages") as BuilderMessage[]) : [];
+  return [...messages].reverse().find((m) => m.draft)?.draft;
+}
+
 export async function saveTurn(uid: string, user: BuilderMessage, reply: BuilderMessage) {
   const current = await loadConversation(uid);
+  const previousDraft = await loadLatestDraft(uid);
   // JSON round trip drops undefined values, which Firestore refuses. Keep the last 30 messages.
   const messages = JSON.parse(JSON.stringify([...current.messages, user, reply].slice(-30)));
-  await conversations.doc(uid).set({ messages, updatedAt: FieldValue.serverTimestamp() });
+  const draft = JSON.parse(JSON.stringify(reply.draft ?? previousDraft ?? null));
+  await conversations.doc(uid).set({ messages, draft, updatedAt: FieldValue.serverTimestamp() });
 }
 
 export async function clearConversation(uid: string) {
@@ -33,7 +47,7 @@ export async function clearConversation(uid: string) {
 const usageRef = (uid: string) => adminDb.collection("ai_usage").doc(`${uid}_${new Date().toISOString().slice(0, 10)}`);
 
 export async function assertQuota(uid: string) {
-    const [snap, settings] = await Promise.all([usageRef(uid).get(), getPlatformSettings()]);
+  const [snap, settings] = await Promise.all([usageRef(uid).get(), getPlatformSettings()]);
   if (Number(snap.get("messages") ?? 0) >= settings.aiDailyLimit) {
     throw new HttpError(429, "You've reached today's AI limit. Try again tomorrow, or build the form manually.");
   }

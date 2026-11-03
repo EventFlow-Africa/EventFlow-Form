@@ -395,7 +395,7 @@ export default function AiBuilder({
 
           {voice === "idle" && (
             <p className={`text-sm text-[#5b6478] ${started ? "hidden sm:block" : ""}`}>
-              Your conversation is saved in your account
+              Saved automatically. It will be here when you come back
               {input.length > MAX - 200 && (
                 <span className="ml-2 text-amber-700">
                   {input.length}/{MAX}

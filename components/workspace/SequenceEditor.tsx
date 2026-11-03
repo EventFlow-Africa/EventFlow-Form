@@ -6,7 +6,7 @@
 */
 
 import { useState } from "react";
-import { Clock, Plus, Save, Trash2 } from "lucide-react";
+import { Clock, Mail, MessageSquare, Plus, Save, Trash2 } from "lucide-react";
 import { BASE_TOKENS } from "@/lib/email-tokens";
 import { saveSequence, setSequenceActive } from "@/lib/workspace-client";
 import type { Sequence, SequenceStep } from "@/lib/workspace-data";
@@ -72,6 +72,7 @@ export default function SequenceEditor({
   initial: Sequence;
   emailProviderConnected: boolean;
 }) {
+  const [channel, setChannel] = useState<"email" | "sms">("email");
   const [steps, setSteps] = useState<SequenceStep[]>(initial.steps);
   const [fromName, setFromName] = useState(initial.fromName ?? "");
   const [active, setActive] = useState(initial.active);
@@ -160,7 +161,33 @@ export default function SequenceEditor({
     }
   };
 
+  const tabCls = (on: boolean) =>
+    `inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition ${
+      on ? "border-[#14246b] bg-[#14246b] text-white" : "border-[#e3e8f0] bg-white text-[#0b1437] hover:border-[#14246b]"
+    }`;
+
   return (
+    <>
+      <div role="tablist" aria-label="Channel" className="mt-8 flex flex-wrap gap-2">
+        <button type="button" role="tab" aria-selected={channel === "email"} onClick={() => setChannel("email")} className={tabCls(channel === "email")}>
+          <Mail className="size-4" aria-hidden /> Email
+        </button>
+        <button type="button" role="tab" aria-selected={channel === "sms"} onClick={() => setChannel("sms")} className={tabCls(channel === "sms")}>
+          <MessageSquare className="size-4" aria-hidden /> SMS
+          <span className={`rounded-md px-1.5 py-0.5 text-xs ${channel === "sms" ? "bg-white/20" : "bg-[#fff1cf] text-[#8a5a00]"}`}>Coming soon</span>
+        </button>
+      </div>
+
+      {channel === "sms" ? (
+        <section className="mt-8 max-w-xl rounded-2xl border border-[#e3e8f0] bg-white p-7">
+          <MessageSquare className="size-10 text-[#2a55d4]" strokeWidth={1.5} aria-hidden />
+          <h2 className="mt-5 text-xl font-semibold tracking-tight text-[#0b1437]">SMS follow-ups are coming soon.</h2>
+          <p className="mt-3 text-base leading-relaxed text-[#5b6478]">
+            Soon you&apos;ll be able to text the people who fill in this form, the same way you email them now: one message after
+            another, each after the wait you choose. Your email sequences keep working as they are.
+          </p>
+        </section>
+      ) : (
     <>
       {!emailProviderConnected && (
         <div className="mt-10 rounded-2xl border border-[#f0d9a0] bg-[#fff1cf] px-6 py-5">
@@ -341,6 +368,8 @@ export default function SequenceEditor({
           </p>
         )}
       </div>
+    </>
+      )}
     </>
   );
 }
