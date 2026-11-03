@@ -364,15 +364,13 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
     const { enqueueEmailsForResponse, enqueueOwnerNotification, processDueEmails } = await import("./email-queue");
     // Tell the form's owner (or whoever they chose) about this response, if they switched that on.
     await enqueueOwnerNotification({ workspaceId: ownerId, form, responseId: responseRef.id, answers });
-    after(() => processDueEmails(10).catch((err) => console.error("[email] couldn't send:", err)));
     // Don't let a public form be used to flood one person's inbox: skip the emails (not the response)
     // when the same address has already received 5 in the last hour.
     const emailIds = form.fields.filter((f) => f.type === "email").map((f) => f.id);
     const addresses = emailIds.map((id) => answers[id]).filter((v): v is string => typeof v === "string" && v.includes("@"));
     const allowed = (await Promise.all(addresses.map((a) => allowEmailTo(a)))).every(Boolean);
-    if (!allowed) return;
-
-    await enqueueEmailsForResponse({ workspaceId: ownerId, form, responseId: responseRef.id, answers });
+    if (allowed) await enqueueEmailsForResponse({ workspaceId: ownerId, form, responseId: responseRef.id, answers });
+    // One run sends everything that was just queued, one email at a time.
     after(() => processDueEmails(10).catch((err) => console.error("[email] couldn't send:", err)));
   } catch (err) {
     console.error("[email] couldn't queue:", err);

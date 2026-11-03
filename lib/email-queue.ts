@@ -143,9 +143,8 @@ export async function enqueueOwnerNotification(input: { workspaceId: string; for
     .join("\n")
     .slice(0, 9000);
 
-  const emailField = form.fields.find((f) => f.type === "email");
-  const raw = emailField ? answers[emailField.id] : undefined;
-  const replyTo = typeof raw === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw.trim()) ? raw.trim() : "";
+  // No Reply-To: a reply goes to the sending address (our own mailbox), not to a stranger's typed-in address.
+  const replyTo = "";
 
   const batch = adminDb.batch();
   for (const to of n.emails.slice(0, 5)) {
@@ -313,11 +312,12 @@ export async function processDueEmails(limit = 20) {
         // Try again later: 15 minutes, then 30.
         await d.ref.update({
           attempts,
-          sendAt: Timestamp.fromMillis(Date.now() + attempts * 15 * MINUTE),
+          sendAt: Timestamp.fromMillis(Date.now() + attempts * (notice ? 2 : 15) * MINUTE),
           lockedUntil: Timestamp.fromMillis(0),
         });
       }
     }
+    await new Promise((r) => setTimeout(r, 400)); // space the emails out so the email provider never rate-limits us
   }
   return { sent, failed };
 }
