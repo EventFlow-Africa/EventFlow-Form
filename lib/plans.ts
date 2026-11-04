@@ -27,23 +27,31 @@ export type Plan = {
 
 export const ANNUAL_DISCOUNT = 0.12;
 
+/**
+ * Every plan can create unlimited forms; what a plan limits is submissions per month, counted across all forms.
+ * This number is only a safety ceiling for the database. Show it as "Unlimited", never as "x of 500".
+ */
+export const FORMS_CEILING = 500;
+export const formsLimitLabel = (n: number) => (n >= FORMS_CEILING ? "Unlimited" : n.toLocaleString("en-US"));
+
 export const PLANS: Plan[] = [
   {
     id: "free",
     name: "Free",
     tagline: "Your first idea, brought to life.",
     monthly: 0,
-    limits: { forms: 2, submissions: 100, seats: 1 },
+    limits: { forms: FORMS_CEILING, submissions: 100, seats: 1 },
     freeNote: "Free forever · renews monthly",
     cta: "Start for free",
     features: [
-      "2 forms",
+      "Unlimited forms",
       "100 submissions / month",
       "1 workspace member",
       "AI form builder & templates",
       "External redirects",
       "Embed on your website",
-      "EventFlow standard branding",
+      "Full design: colours, fonts & templates",
+      "Small \"Powered by EventFlow\" footer",
     ],
   },
   {
@@ -51,14 +59,14 @@ export const PLANS: Plan[] = [
     name: "Builder",
     tagline: "A stronger brand. Better connections.",
     monthly: 3800,
-    limits: { forms: 5, submissions: 5000, seats: 1 },
+    limits: { forms: FORMS_CEILING, submissions: 5000, seats: 1 },
     cta: "Choose Builder",
     features: [
-      "5 forms",
+      "Unlimited forms",
       "5,000 submissions / month",
       "1 workspace member",
       "AI form builder & templates",
-      "Custom branding & watermark removal",
+      "Full design + hide the EventFlow footer",
       "External redirects",
       "Contacts & confirmation email",
     ],
@@ -68,16 +76,16 @@ export const PLANS: Plan[] = [
     name: "Creator",
     tagline: "For teams ready to grow together.",
     monthly: 8000,
-    limits: { forms: 15, submissions: 12000, seats: 5 },
+    limits: { forms: FORMS_CEILING, submissions: 12000, seats: 5 },
     cta: "Choose Creator",
     badge: "For growing teams",
     featured: true,
     features: [
-      "15 forms",
+      "Unlimited forms",
       "12,000 submissions / month",
       "5 workspace members",
       "AI form builder & templates",
-      "Custom branding & watermark removal",
+      "Full design + hide the EventFlow footer",
       "External redirects",
       "Contacts & confirmation email",
       "Conditional redirects",
@@ -90,14 +98,14 @@ export const PLANS: Plan[] = [
     name: "Influencer",
     tagline: "More reach. More possibilities.",
     monthly: 15000,
-    limits: { forms: 30, submissions: 30000, seats: 12 },
+    limits: { forms: FORMS_CEILING, submissions: 30000, seats: 12 },
     cta: "Choose Influencer",
     features: [
-      "30 forms",
+      "Unlimited forms",
       "30,000 submissions / month",
       "12 workspace members",
       "AI form builder & templates",
-      "Custom branding & watermark removal",
+      "Full design + hide the EventFlow footer",
       "External redirects",
       "Contacts & confirmation email",
       "Conditional redirects",
@@ -129,7 +137,7 @@ export type Capabilities = {
 export function capabilitiesFor(planId: string): Capabilities {
   const rank = ["free", "builder", "creator", "influencer"].indexOf(planId);
   return {
-    branding: rank >= 1,
+    branding: rank >= 1, // hides the "Powered by EventFlow" footer. Design itself is free on every plan.
     redirects: true, // external redirects are free on every plan
     confirmationEmail: rank >= 1,
     conditionalRedirects: rank >= 2,

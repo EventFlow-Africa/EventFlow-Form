@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import Modal from "@/components/ui/Modal";
-import { ANNUAL_DISCOUNT, PLANS, getPlan, naira, priceFor, type Plan } from "@/lib/plans";
+import { ANNUAL_DISCOUNT, FORMS_CEILING, PLANS, getPlan, naira, priceFor, type Plan } from "@/lib/plans";
 import { cancelScheduledChange, scheduleDowngrade, startUpgrade } from "@/lib/workspace-client";
 import type { BillingData } from "@/lib/workspace-data";
 
@@ -32,17 +32,17 @@ function DowngradeModal({
   const [error, setError] = useState("");
 
   const over: string[] = [];
-  if (usage.forms > target.limits.forms)
-    over.push(`forms (${num(usage.forms)} in use, ${num(target.limits.forms)} included)`);
+  // Forms are unlimited on every plan, so they never put someone over a limit.
   if (usage.submissions > target.limits.submissions)
     over.push(`submissions (${num(usage.submissions)} this month, ${num(target.limits.submissions)} included)`);
   if (usage.seats > target.limits.seats)
     over.push(`workspace seats (${num(usage.seats)} in use, ${num(target.limits.seats)} included)`);
 
+  const show = (n: number, unlimited = false) => (unlimited ? "Unlimited" : num(n));
   const rows = [
-    { label: "Forms", from: current.limits.forms, to: target.limits.forms },
-    { label: "Submissions / month", from: current.limits.submissions, to: target.limits.submissions },
-    { label: "Workspace seats", from: current.limits.seats, to: target.limits.seats },
+    { label: "Forms", from: show(0, current.limits.forms >= FORMS_CEILING), to: show(0, target.limits.forms >= FORMS_CEILING) },
+    { label: "Submissions / month", from: show(current.limits.submissions), to: show(target.limits.submissions) },
+    { label: "Workspace seats", from: show(current.limits.seats), to: show(target.limits.seats) },
   ];
 
   const confirm = async () => {
@@ -71,7 +71,7 @@ function DowngradeModal({
           <div key={r.label} className="flex items-center justify-between py-3 text-base">
             <dt className="text-[#5b6478]">{r.label}</dt>
             <dd className="text-[#0b1437]">
-              {num(r.from)} → <span className="font-semibold">{num(r.to)}</span>
+              {r.from} → <span className="font-semibold">{r.to}</span>
             </dd>
           </div>
         ))}

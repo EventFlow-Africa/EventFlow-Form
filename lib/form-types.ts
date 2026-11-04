@@ -136,6 +136,7 @@ export type FormDoc = {
   backgroundImageUrl: string;
   theme: ThemeId;
   font: FontId;
+  style: FormStyle;
   fields: FormField[];
   afterSubmit: AfterSubmit;
   confirmationEmail: ConfirmationEmail;
@@ -270,6 +271,70 @@ export const FONTS: Record<FontId, { label: string; body: string; heading: strin
   },
 };
 
+/* ---------- your own colours, fonts and input boxes ---------- */
+
+export type InputStyleId = "outline" | "filled" | "underline" | "inset" | "raised";
+
+export const INPUT_STYLES: Record<InputStyleId, { label: string; hint: string }> = {
+  outline: { label: "Outline", hint: "A thin line around the box" },
+  filled: { label: "Filled", hint: "A soft tinted box, no line" },
+  underline: { label: "Underline", hint: "Just a line underneath" },
+  inset: { label: "Inset", hint: "Looks pressed into the page" },
+  raised: { label: "Raised", hint: "Looks lifted off the page" },
+};
+
+/** Fonts for labels and inputs. All are already on every phone and computer, so nothing slows the form down. */
+export const TEXT_FONTS: Record<string, { label: string; family: string }> = {
+  sans: { label: "Clean sans-serif", family: "var(--font-inter), system-ui, sans-serif" },
+  serif: { label: "Classic serif", family: "Georgia, 'Times New Roman', serif" },
+  rounded: { label: "Friendly rounded", family: "'Trebuchet MS', 'Segoe UI', system-ui, sans-serif" },
+  mono: { label: "Typewriter", family: "'Courier New', ui-monospace, monospace" },
+  bold: { label: "Bold display", family: "var(--font-dela-gothic-one), var(--font-inter), sans-serif" },
+};
+
+export type LogoSize = "sm" | "md" | "lg";
+export const LOGO_SIZES: Record<LogoSize, { label: string; cls: string }> = {
+  sm: { label: "Small", cls: "h-14 sm:h-16" },
+  md: { label: "Medium", cls: "h-24 sm:h-28" },
+  lg: { label: "Large", cls: "h-32 sm:h-44" },
+};
+
+/** Colours are #rrggbb, or "" to keep the template's own colour. */
+export type FormStyle = {
+  pageBg: string;
+  cardBg: string;
+  headerBg: string;
+  headerText: string;
+  accent: string;
+  labelColor: string;
+  textColor: string;
+  fieldBg: string;
+  fieldBorder: string;
+  /** "" = same as the main font */
+  labelFont: string;
+  inputFont: string;
+  inputStyle: InputStyleId;
+  logoSize: LogoSize;
+};
+
+export const DEFAULT_STYLE: FormStyle = {
+  pageBg: "",
+  cardBg: "",
+  headerBg: "",
+  headerText: "",
+  accent: "",
+  labelColor: "",
+  textColor: "",
+  fieldBg: "",
+  fieldBorder: "",
+  labelFont: "",
+  inputFont: "",
+  inputStyle: "outline",
+  logoSize: "md",
+};
+
+export const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
 export const PURPOSES = [
   "General",
   "Event registration",
@@ -322,6 +387,7 @@ export function blankForm(over: Partial<FormDoc> & Pick<FormDoc, "id">): FormDoc
     backgroundImageUrl: "",
     theme: "navy",
     font: "clean",
+    style: { ...DEFAULT_STYLE },
     fields: [],
     afterSubmit: { ...DEFAULT_AFTER_SUBMIT },
     confirmationEmail: { ...DEFAULT_CONFIRMATION_EMAIL },

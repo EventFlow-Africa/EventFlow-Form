@@ -10,6 +10,46 @@ import type { FormDoc } from "@/lib/form-types";
  *
  * Needs:  npm i qrcode   and   npm i -D @types/qrcode
  */
+/** Save your small square logo here (public/brand/qr-logo.png). If the file is missing the QR code is drawn without it. */
+const QR_LOGO = "/brand/qr-logo.png";
+
+/** Draws the QR code with the logo in a white rounded square at the centre. Browser only. */
+async function makeQr(url: string): Promise<string> {
+  const { toCanvas } = await import("qrcode");
+  const size = 640;
+  const canvas = document.createElement("canvas");
+  // "H" lets about 30% of the code be covered and still scan, which leaves room for the logo.
+  await toCanvas(canvas, url, { width: size, margin: 2, errorCorrectionLevel: "H", color: { dark: "#0b1437", light: "#ffffff" } });
+
+  try {
+    const logo = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("no logo"));
+      img.src = QR_LOGO;
+    });
+    const ctx = canvas.getContext("2d");
+    if (ctx && logo.naturalWidth) {
+      const box = Math.round(size * 0.22); // white square, about 5% of the code's area
+      const pad = Math.round(box * 0.12);
+      const x = Math.round((size - box) / 2);
+      const r = Math.round(box * 0.18);
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.roundRect(x, x, box, box, r);
+      ctx.fill();
+      const inner = box - pad * 2;
+      const scale = Math.min(inner / logo.naturalWidth, inner / logo.naturalHeight);
+      const w = logo.naturalWidth * scale;
+      const h = logo.naturalHeight * scale;
+      ctx.drawImage(logo, x + (box - w) / 2, x + (box - h) / 2, w, h);
+    }
+  } catch {
+    /* no logo file: keep the plain QR code */
+  }
+  return canvas.toDataURL("image/png");
+}
+
 export default function ShareLinkCard({ form }: { form: FormDoc }) {
   const published = form.status === "published";
   const inputRef = useRef<HTMLInputElement>(null);
@@ -35,10 +75,7 @@ export default function ShareLinkCard({ form }: { form: FormDoc }) {
       setQr("");
       return;
     }
-    import("qrcode")
-      .then(({ toDataURL }) =>
-        toDataURL(url, { width: 640, margin: 2, errorCorrectionLevel: "M", color: { dark: "#0b1437", light: "#ffffff" } }),
-      )
+    makeQr(url)
       .then((data) => {
         if (!cancelled) setQr(data);
       })

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertCircle, ArrowLeft, Check, Download, ExternalLink, Eye, Loader2, Rocket, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, Download, ExternalLink, Eye, EyeOff, Loader2, Rocket, X } from "lucide-react";
 import { exportFormResponses } from "@/lib/csv";
 import { notifyError, toast } from "@/lib/toast";
 import { validateForPublish, type FormDoc, type FormResponse } from "@/lib/form-types";
@@ -39,6 +39,17 @@ export default function FormEditor({ initial }: { initial: FormEditorData }) {
   const [saveError, setSaveError] = useState("");
   const [publishing, setPublishing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // The live preview panel stays open while editing, so nothing resets when you look at it.
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPreviewOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [previewOpen]);
 
   /* ----- autosave: waits a moment after the last change, one save at a time ----- */
   const formRef = useRef(form);
@@ -131,6 +142,7 @@ export default function FormEditor({ initial }: { initial: FormEditorData }) {
   );
 
   const live = form.status === "published";
+  const showPanel = previewOpen && (tab === "edit" || tab === "settings");
 
   return (
     <div>
@@ -189,8 +201,14 @@ export default function FormEditor({ initial }: { initial: FormEditorData }) {
           ) : (
             <>
               {tab !== "preview" && (
-                <button type="button" onClick={() => setTab("preview")} className={buttonOutline}>
-                  <Eye className="size-4" aria-hidden /> Preview
+                <button
+                  type="button"
+                  onClick={() => setPreviewOpen((v) => !v)}
+                  aria-pressed={previewOpen}
+                  className={buttonOutline}
+                >
+                  {previewOpen ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+                  {previewOpen ? "Hide preview" : "Preview"}
                 </button>
               )}
               {live ? (
@@ -263,7 +281,8 @@ export default function FormEditor({ initial }: { initial: FormEditorData }) {
       )}
 
       {/* Content */}
-      <div className="mt-8" role="tabpanel">
+      <div className={`mt-8 ${showPanel ? "2xl:grid 2xl:grid-cols-[minmax(0,1fr)_28rem] 2xl:items-start 2xl:gap-6" : ""}`}>
+      <div className="min-w-0" role="tabpanel">
         {tab === "edit" && (
           <EditTab
             form={form}
@@ -289,6 +308,45 @@ export default function FormEditor({ initial }: { initial: FormEditorData }) {
           />
         )}
       </div>
+
+      {/* Always-visible Preview button, so there is no scrolling back to the top */}
+      {!previewOpen && (tab === "edit" || tab === "settings") && (
+        <button
+          type="button"
+          onClick={() => setPreviewOpen(true)}
+          className="fixed bottom-6 right-6 z-30 inline-flex h-14 items-center gap-2 rounded-full bg-[#14246b] px-6 text-base font-medium text-white shadow-xl transition hover:bg-[#0b1437] focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          <Eye className="size-5" aria-hidden /> Preview
+        </button>
+      )}
+
+      {/* Live preview: beside the editor on wide screens, a sheet over it on smaller ones */}
+      {showPanel && (
+        <>
+          <div className="fixed inset-0 z-40 bg-black/40 2xl:hidden" onClick={() => setPreviewOpen(false)} aria-hidden />
+          <aside
+            aria-label="Live preview"
+            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[36rem] flex-col bg-[#f6f8fc] shadow-2xl 2xl:inset-y-auto 2xl:z-auto 2xl:max-w-none 2xl:sticky 2xl:top-6 2xl:max-h-[calc(100vh-3rem)] 2xl:rounded-2xl 2xl:border 2xl:border-[#e3e8f0] 2xl:shadow-sm"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[#e3e8f0] bg-white px-5 py-3 2xl:rounded-t-2xl">
+              <p className="text-base font-semibold text-[#0b1437]">Live preview</p>
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(false)}
+                aria-label="Close preview"
+                className="grid size-10 place-items-center rounded-lg text-[#5b6478] transition hover:bg-[#edf1f8] hover:text-[#0b1437]"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+            <div className="overflow-y-auto p-5">
+              <PreviewTab form={form} branding={caps.branding} />
+            </div>
+          </aside>
+        </>
+      )}
+      </div>
+
     </div>
   );
 }

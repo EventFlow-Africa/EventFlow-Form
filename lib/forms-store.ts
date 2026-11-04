@@ -123,10 +123,9 @@ async function assertUnderLimit(uid: string) {
   const profile = await getUserProfile(uid);
   const plan = getPlan(profile?.plan ?? "free") ?? getPlan("free")!;
   const used = (await formsCol.where("ownerId", "==", uid).count().get()).data().count;
+  // Every plan can make unlimited forms. This is only a safety ceiling; what each plan limits is monthly submissions.
   if (used >= plan.limits.forms) {
-    throw new FormLimitError(
-      `Your ${plan.name} plan includes ${plan.limits.forms} ${plan.limits.forms === 1 ? "form" : "forms"}. Delete a form or upgrade to add more.`,
-    );
+    throw new FormLimitError(`You've reached the limit of ${plan.limits.forms} forms. Delete a form you no longer need to add more.`);
   }
 }
 
@@ -461,11 +460,6 @@ const MEDIA_FIELD: Record<MediaKind, "logoUrl" | "headerImageUrl" | "backgroundI
 export async function saveFormMedia(workspaceId: string, id: string, kind: MediaKind, data: Buffer, mime: string) {
   const snap = await getOwnedForm(workspaceId, id);
   if (!snap) throw new HttpError(404, "That form wasn't found.");
-
-  const profile = await getUserProfile(workspaceId);
-  if (!capabilitiesFor(profile?.plan ?? "free").branding) {
-    throw new HttpError(403, "Custom branding is available on Builder and above.");
-  }
 
   await snap.ref.collection("media").doc(kind).set({ data, mime, updatedAt: FieldValue.serverTimestamp() });
   const url = `/api/media/${snap.id}/${kind}?v=${Date.now()}`;

@@ -4,7 +4,12 @@ import {
   DEFAULT_NOTIFICATIONS,
   DEFAULT_CONFIRMATION_EMAIL,
   DEFAULT_PARTS,
+  DEFAULT_STYLE,
   FONTS,
+  HEX_RE,
+  INPUT_STYLES,
+  LOGO_SIZES,
+  TEXT_FONTS,
   PURPOSES,
   THEMES,
   TYPE_LABEL,
@@ -19,6 +24,9 @@ import {
   type FontId,
   type FormDoc,
   type FormField,
+  type FormStyle,
+  type InputStyleId,
+  type LogoSize,
   type ThemeId,
 } from "./form-types";
 import type { Capabilities } from "./plans";
@@ -36,7 +44,7 @@ export const ALL_CAPABILITIES: Capabilities = {
 export type EditableForm = Pick<
   FormDoc,
   | "title" | "description" | "purpose" | "submitText" | "showLogo" | "showIcons" | "designId" | "kicker" | "tagline"
-  | "logoUrl" | "headerImageUrl" | "backgroundImageUrl" | "theme" | "font" | "fields" | "afterSubmit"
+  | "logoUrl" | "headerImageUrl" | "backgroundImageUrl" | "theme" | "font" | "style" | "fields" | "afterSubmit"
   | "confirmationEmail" | "closedMessage" | "availability" | "notifications"
 >;
 
@@ -143,9 +151,29 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
   ].slice(0, 5);
   const notifications: Notifications = { ...DEFAULT_NOTIFICATIONS, enabled: nf.enabled === true, emails };
 
-  /* design: Free forms keep the EventFlow look */
-  const theme: ThemeId = caps.branding && typeof d.theme === "string" && d.theme in THEMES ? (d.theme as ThemeId) : "navy";
-  const font: FontId = caps.branding && typeof d.font === "string" && d.font in FONTS ? (d.font as FontId) : "clean";
+  /* design: free on every plan */
+  const theme: ThemeId = typeof d.theme === "string" && d.theme in THEMES ? (d.theme as ThemeId) : "navy";
+  const font: FontId = typeof d.font === "string" && d.font in FONTS ? (d.font as FontId) : "clean";
+
+  const sd = obj(d.style);
+  const color = (x: unknown) => (typeof x === "string" && HEX_RE.test(x.trim()) ? x.trim().toLowerCase() : "");
+  const pickFont = (x: unknown) => (typeof x === "string" && x in TEXT_FONTS ? x : "");
+  const style: FormStyle = {
+    ...DEFAULT_STYLE,
+    pageBg: color(sd.pageBg),
+    cardBg: color(sd.cardBg),
+    headerBg: color(sd.headerBg),
+    headerText: color(sd.headerText),
+    accent: color(sd.accent),
+    labelColor: color(sd.labelColor),
+    textColor: color(sd.textColor),
+    fieldBg: color(sd.fieldBg),
+    fieldBorder: color(sd.fieldBorder),
+    labelFont: pickFont(sd.labelFont),
+    inputFont: pickFont(sd.inputFont),
+    inputStyle: typeof sd.inputStyle === "string" && sd.inputStyle in INPUT_STYLES ? (sd.inputStyle as InputStyleId) : "outline",
+    logoSize: typeof sd.logoSize === "string" && sd.logoSize in LOGO_SIZES ? (sd.logoSize as LogoSize) : "md",
+  };
 
   return {
     title: str(d.title, 120, "Untitled form"),
@@ -154,14 +182,15 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
     submitText: str(d.submitText, 60, "Submit"),
     showLogo: caps.branding ? d.showLogo !== false : true,
     showIcons: d.showIcons !== false,
-        designId: caps.branding && typeof d.designId === "string" && isDesignId(d.designId) ? d.designId : "",
-    kicker: caps.branding ? str(d.kicker, 80).trim() : "",
-    tagline: caps.branding ? str(d.tagline, 120).trim() : "",
-    logoUrl: caps.branding ? media(d.logoUrl) : "",
-    headerImageUrl: caps.branding ? media(d.headerImageUrl) : "",
-    backgroundImageUrl: caps.branding ? media(d.backgroundImageUrl) : "",
+    designId: typeof d.designId === "string" && isDesignId(d.designId) ? d.designId : "",
+    kicker: str(d.kicker, 80).trim(),
+    tagline: str(d.tagline, 120).trim(),
+    logoUrl: media(d.logoUrl),
+    headerImageUrl: media(d.headerImageUrl),
+    backgroundImageUrl: media(d.backgroundImageUrl),
     theme,
     font,
+    style,
     fields,
     afterSubmit,
     confirmationEmail,

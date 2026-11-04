@@ -7,10 +7,12 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import Logo from "@/components/Logo";
-import { getDesign } from "@/lib/form-designs";
+import { FORM_CSS, lookOf } from "@/lib/form-style";
 import {
   ADDRESS_PARTS,
   FONTS,
+  LOGO_SIZES,
+  TEXT_FONTS,
   HINTS,
   NAME_PARTS,
   OTHER_VALUE,
@@ -52,7 +54,7 @@ type CustomCSSProperties = React.CSSProperties & {
   [key: `--${string}`]: string | number | undefined;
 };
 const inputCls =
-  "h-12 w-full rounded-xl border border-[color:var(--ef-line,#e3e8f0)] bg-[color:var(--ef-field,#ffffff)] px-4 text-base text-[color:var(--ef-ink,#0b1437)] outline-none transition placeholder:text-[color:var(--ef-placeholder,#9aa3b5)] focus:border-[color:var(--accent)] focus:ring-2 focus:ring-black/10 disabled:cursor-not-allowed disabled:opacity-60";
+  "h-12 w-full rounded-xl border border-[color:var(--ef-line,#e3e8f0)] bg-[color:var(--ef-field,#ffffff)] px-4 text-base text-[color:var(--ef-ink,#0b1437)] outline-none transition placeholder:text-[color:var(--ef-placeholder,#9aa3b5)] focus:border-[color:var(--accent)] focus:ring-2 focus:ring-black/10 disabled:cursor-not-allowed disabled:opacity-60 ef-field";
 
 const NAME_AUTOCOMPLETE = { first: "given-name", middle: "additional-name", last: "family-name" } as const;
 
@@ -262,17 +264,14 @@ function AddressField({ f, answers, errors, hints, setPart }: CompositeProps) {
 /* ---------- the form ---------- */
 
 export default function FormRenderer({ form, preview = false, branding = true, onSubmit }: Props) {
-  // A template design only shows on plans with custom branding.
-  const design = branding ? getDesign(form.designId) : null;
-  const theme = THEMES[branding ? form.theme : "navy"];
-  const accent = design?.accent ?? theme.accent;
-  const onAccent = design?.onAccent ?? theme.onAccent;
-  const dark = !!design?.dark;
-  const font = FONTS[branding ? form.font : "clean"];
+  // Design is free on every plan. `branding` only decides whether the small "Powered by EventFlow" footer can be hidden.
+  const look = lookOf(form);
+  const { dark, accent, onAccent } = look;
+  const font = FONTS[form.font];
   const showBrand = !branding || form.showLogo;
-  const logo = branding && isMediaUrl(form.logoUrl) ? form.logoUrl : "";
-  const header = branding && isMediaUrl(form.headerImageUrl) ? form.headerImageUrl : "";
-  const background = branding && isMediaUrl(form.backgroundImageUrl) ? form.backgroundImageUrl : "";
+  const logo = isMediaUrl(form.logoUrl) ? form.logoUrl : "";
+  const header = isMediaUrl(form.headerImageUrl) ? form.headerImageUrl : "";
+  const background = isMediaUrl(form.backgroundImageUrl) ? form.backgroundImageUrl : "";
   // A header image replaces the logo: when there is one, the top of the form is the image alone.
   // The person's own logo goes at the top. EventFlow's logo only appears at the bottom, as "Powered by".
   const showTopLogo = !header && !!logo;
@@ -462,7 +461,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
         return (
           <div role="radiogroup" aria-labelledby={`${id}-label`} className="space-y-2">
             {optionsFor(f).map((o) => (
-              <label key={o} className={`flex items-center gap-3 text-base ${INK}`}>
+              <label key={o} className={`ef-label flex items-center gap-3 text-base ${INK}`}>
                 <input
                   type="radio"
                   name={id}
@@ -476,7 +475,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
             ))}
             {acceptsOther(f) && (
               <>
-                <label className={`flex items-center gap-3 text-base ${INK}`}>
+                <label className={`ef-label flex items-center gap-3 text-base ${INK}`}>
                   <input
                     type="radio"
                     name={id}
@@ -497,7 +496,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
         return (
           <div role="group" aria-labelledby={`${id}-label`} className="space-y-2">
             {optionsFor(f).map((o) => (
-              <label key={o} className={`flex items-center gap-3 text-base ${INK}`}>
+              <label key={o} className={`ef-label flex items-center gap-3 text-base ${INK}`}>
                 <input
                   type="checkbox"
                   checked={picked.includes(o)}
@@ -510,7 +509,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
             ))}
             {acceptsOther(f) && (
               <>
-                <label className={`flex items-center gap-3 text-base ${INK}`}>
+                <label className={`ef-label flex items-center gap-3 text-base ${INK}`}>
                   <input
                     type="checkbox"
                     checked={picked.includes(OTHER_VALUE)}
@@ -558,19 +557,21 @@ export default function FormRenderer({ form, preview = false, branding = true, o
 
 const a = form.afterSubmit;
 
+const homeUrl = process.env.NEXT_PUBLIC_APP_URL || "https://forms.eventflowafrica.com";
+
 const wrapperStyle: CustomCSSProperties = {
   "--accent": accent,
-  ...(design
-    ? {
-        "--ef-ink": design.cardText,
-        "--ef-muted": design.muted,
-        "--ef-line": design.fieldBorder,
-        "--ef-field": design.fieldBg,
-        "--ef-placeholder": dark ? "rgba(255,255,255,0.4)" : "#9aa3b5",
-        "--ef-error": dark ? "#fca5a5" : "#dc2626",
-        "--ef-hint": dark ? "#fcd34d" : "#b45309",
-      }
-    : {}),
+  "--ef-ink": look.ink,
+  "--ef-muted": look.muted,
+  "--ef-line": look.line,
+  "--ef-field": look.fieldBg,
+  "--ef-fill": `color-mix(in srgb, ${look.ink} 6%, ${look.fieldBg})`,
+  "--ef-placeholder": dark ? "rgba(255,255,255,0.4)" : "#9aa3b5",
+  "--ef-error": dark ? "#fca5a5" : "#dc2626",
+  "--ef-hint": dark ? "#fcd34d" : "#b45309",
+  ...(look.label ? { "--ef-label": look.label } : {}),
+  ...(form.style.labelFont && TEXT_FONTS[form.style.labelFont] ? { "--ef-label-font": TEXT_FONTS[form.style.labelFont].family } : {}),
+  ...(form.style.inputFont && TEXT_FONTS[form.style.inputFont] ? { "--ef-input-font": TEXT_FONTS[form.style.inputFont].family } : {}),
   fontFamily: font.body,
   ...(dark ? { colorScheme: "dark" as const } : {}),
   ...(background
@@ -579,22 +580,26 @@ const wrapperStyle: CustomCSSProperties = {
         backgroundSize: "cover",
         backgroundPosition: "center",
       }
-    : design
-      ? { backgroundColor: design.pageBg }
+    : look.pageBg
+      ? { backgroundColor: look.pageBg }
       : {}),
 };
 
-
   const brandLogo = (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={logo} alt="" className="h-16 w-auto max-w-[75%] object-contain object-left sm:h-20" />
+    <img src={logo} alt="" className={`${LOGO_SIZES[form.style.logoSize].cls} w-auto max-w-[85%] object-contain object-left`} />
   );
 
   return (
-    <div style={wrapperStyle} className={background || design ? "rounded-2xl p-4 sm:p-8" : ""}>
+    <div
+      style={wrapperStyle}
+      data-input={form.style.inputStyle}
+      className={`ef-form ${background || look.pageBg ? "rounded-2xl p-4 sm:p-8" : ""}`}
+    >
+      <style>{FORM_CSS}</style>
       <div
         className="overflow-hidden rounded-2xl shadow-xl shadow-black/5 ring-1 ring-black/5"
-        style={{ backgroundColor: design?.cardBg ?? "#ffffff", color: design?.cardText }}
+        style={{ backgroundColor: look.cardBg, color: look.ink }}
       >
         {header && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -602,8 +607,8 @@ const wrapperStyle: CustomCSSProperties = {
         )}
 
         {/* Header band from the template design */}
-        {design && (
-          <div style={{ background: design.headerBg, color: design.headerText }} className="px-6 py-8 sm:px-10 sm:py-10">
+        {look.banded && (
+          <div style={{ background: look.headerBg, color: look.headerText }} className="px-6 py-8 sm:px-10 sm:py-10">
             {showTopLogo && <div className="mb-6">{brandLogo}</div>}
             {form.kicker && <p className="text-xs font-semibold uppercase tracking-wider opacity-80">{form.kicker}</p>}
             {form.tagline && <p className="mt-2 text-[11px] font-bold uppercase tracking-wider opacity-70">{form.tagline}</p>}
@@ -615,7 +620,7 @@ const wrapperStyle: CustomCSSProperties = {
         )}
 
         <div className="p-6 sm:p-10">
-          {!design && showTopLogo && <div className="mb-8">{brandLogo}</div>}
+          {!look.banded && showTopLogo && <div className="mb-8">{brandLogo}</div>}
 
           {done ? (
             <div role="status" className="py-6 text-center">
@@ -642,7 +647,7 @@ const wrapperStyle: CustomCSSProperties = {
             </div>
           ) : (
             <form noValidate onSubmit={submit}>
-              {!design && (
+              {!look.banded && (
                 <>
                   <h1 className={`text-3xl font-semibold leading-tight sm:text-4xl ${INK}`} style={{ fontFamily: font.heading }}>
                     {form.title || "Untitled form"}
@@ -651,7 +656,7 @@ const wrapperStyle: CustomCSSProperties = {
                 </>
               )}
 
-              <div className={`${design ? "" : "mt-8 "}space-y-6`}>
+              <div className={`${look.banded ? "" : "mt-8 "}space-y-6`}>
                 {form.fields.map((f) => {
                   if (f.type === "heading") {
                     return (
@@ -681,7 +686,7 @@ const wrapperStyle: CustomCSSProperties = {
                           {title}
                         </p>
                       ) : (
-                        <label id={`q-${f.id}-label`} htmlFor={`q-${f.id}`} className={`mb-2 block text-base font-medium ${INK}`}>
+                        <label id={`q-${f.id}-label`} htmlFor={`q-${f.id}`} className={`ef-label mb-2 block text-base font-medium ${INK}`}>
                           {title}
                         </label>
                       )}
@@ -742,9 +747,17 @@ const wrapperStyle: CustomCSSProperties = {
           )}
 
           {showBrand && (
-            <div className={`mt-10 flex items-center justify-center gap-2 border-t border-[color:var(--ef-line,#e3e8f0)] pt-6 text-sm ${MUTED}`}>
-              <span>Powered by</span>
-              <Logo tone={dark ? "light" : "dark"} href={null} size="md" />
+            <div className="mt-10 flex justify-center border-t border-[color:var(--ef-line,#e3e8f0)] pt-6">
+              <a
+                href={homeUrl}
+                target="_blank"
+                rel="noopener"
+                aria-label="Powered by EventFlow. Visit the EventFlow home page"
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm transition hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 ${MUTED}`}
+              >
+                <span>Powered by</span>
+                <Logo tone={dark ? "light" : "dark"} href={null} size="md" />
+              </a>
             </div>
           )}
         </div>

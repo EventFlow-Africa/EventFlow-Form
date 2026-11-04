@@ -4,15 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2, X } from "lucide-react";
 import { ICONS } from "@/components/forms/field-icons";
 import { DESIGN_LIST } from "@/lib/form-designs";
+import { lookOf } from "@/lib/form-style";
 import {
-  ADDRESS_PARTS, FIELD_GROUPS, FONTS, NAME_PARTS, PURPOSES, THEMES, TYPE_LABEL, hasOptions, isComposite,
+  ADDRESS_PARTS, FIELD_GROUPS, FONTS, INPUT_STYLES, LOGO_SIZES, TEXT_FONTS, NAME_PARTS, PURPOSES, THEMES, TYPE_LABEL, hasOptions, isComposite,
   kindGroup, newField, optionsFor, takesPlaceholder,
-  type FieldType, type FontId, type FormDoc, type FormField, type ThemeId, convertFieldType
+  type FieldType, type FontId, type FormDoc, type FormField, type FormStyle, type InputStyleId, type LogoSize, type ThemeId, convertFieldType
 } from "@/lib/form-types";
 import type { Capabilities } from "@/lib/plans";
 import AfterSubmitFields from "./AfterSubmitFields";
 import MediaUpload from "./MediaUpload";
-import { SelectBox, Switch, TextArea, TextInput, UpgradeNote } from "./controls";
+import { SelectBox, Switch, TextArea, TextInput } from "./controls";
 
 type Update = (fn: (f: FormDoc) => FormDoc) => void;
 
@@ -231,8 +232,82 @@ function FieldPanel({
   );
 }
 
+/** One colour: a picker, a hex box and a reset. Empty means "use the template's colour". */
+function ColorField({
+  label,
+  hint,
+  value,
+  fallback,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  value: string;
+  fallback: string;
+  onChange: (hex: string) => void;
+}) {
+  const shown = /^#[0-9a-f]{6}$/i.test(value) ? value : /^#[0-9a-f]{6}$/i.test(fallback) ? fallback : "#ffffff";
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+
+  const commit = (raw: string) => {
+    const v = raw.trim().startsWith("#") ? raw.trim() : `#${raw.trim()}`;
+    if (/^#[0-9a-f]{6}$/i.test(v)) onChange(v.toLowerCase());
+    else setText(value);
+  };
+
+  return (
+    <div>
+      <p className="text-sm font-medium text-[#0b1437]">{label}</p>
+      <p className="mb-2 text-xs text-[#5b6478]">{hint}</p>
+      <div className="flex items-center gap-3">
+        <input
+          type="color"
+          aria-label={`${label}: pick a colour`}
+          value={shown}
+          onChange={(e) => onChange(e.target.value.toLowerCase())}
+          className="size-11 shrink-0 cursor-pointer rounded-xl border border-[#e3e8f0] bg-white p-1"
+        />
+        <input
+          type="text"
+          aria-label={`${label}: colour code`}
+          value={text}
+          placeholder="Template colour"
+          maxLength={7}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={(e) => (e.target.value.trim() ? commit(e.target.value) : onChange(""))}
+          className="h-11 w-36 rounded-xl border border-[#e3e8f0] bg-white px-3 text-sm uppercase text-[#0b1437] outline-none placeholder:normal-case placeholder:text-[#8a93a6] focus:border-[#14246b]"
+        />
+        {value && (
+          <button type="button" onClick={() => onChange("")} className="text-sm font-medium text-[#5b6478] hover:text-[#0b1437]">
+            Reset
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A small sample box for each answer-box style. */
+function sampleStyle(id: InputStyleId): React.CSSProperties {
+  switch (id) {
+    case "filled":
+      return { background: "#edf1f8", borderRadius: 10 };
+    case "underline":
+      return { background: "transparent", borderBottom: "2px solid #8a93a6", borderRadius: 0 };
+    case "inset":
+      return { background: "#f3f5f9", borderRadius: 10, boxShadow: "inset 0 2px 5px rgba(0,0,0,.22)" };
+    case "raised":
+      return { borderRadius: 10, border: "1px solid #e3e8f0", boxShadow: "0 3px 0 rgba(0,0,0,.18), 0 6px 10px rgba(0,0,0,.08)" };
+    default:
+      return { borderRadius: 10, border: "1px solid #c9d1e0" };
+  }
+}
+
 function FormPanel({ form, update, caps }: { form: FormDoc; update: Update; caps: Capabilities }) {
   const set = (patch: Partial<FormDoc>) => update((f) => ({ ...f, ...patch }));
+  const setStyle = (patch: Partial<FormStyle>) => update((f) => ({ ...f, style: { ...f.style, ...patch } }));
+  const look = lookOf(form);
 
   return (
     <div className="space-y-5">
@@ -245,11 +320,11 @@ function FormPanel({ form, update, caps }: { form: FormDoc; update: Update; caps
       </SelectBox>
       <TextInput label="Submit button text" value={form.submitText} onChange={(e) => set({ submitText: e.target.value })} />
       <Switch
-        label="Show EventFlow logo"
+        label="Show “Powered by EventFlow” at the bottom"
         checked={form.showLogo || !caps.branding}
         disabled={!caps.branding}
         onChange={(v) => set({ showLogo: v })}
-        hint={!caps.branding ? "Free forms always show the EventFlow logo." : undefined}
+        hint={!caps.branding ? "On the Free plan a small “Powered by EventFlow” link stays at the bottom. Upgrade to Builder to hide it." : "Turn off to hide the “Powered by EventFlow” link at the bottom of your form."}
       />
       <Switch
         label="Show icons beside questions"
@@ -258,111 +333,216 @@ function FormPanel({ form, update, caps }: { form: FormDoc; update: Update; caps
         hint="A small icon next to each question, like a phone for phone numbers."
       />
 
-      <div className="space-y-5 border-t border-[#e3e8f0] pt-5">
-        <h3 className="text-lg font-semibold tracking-tight text-[#0b1437]">Design &amp; layout</h3>
-        {!caps.branding && <UpgradeNote plan="Builder" />}
-                <SelectBox
-          label="Template design"
-          disabled={!caps.branding}
-          value={form.designId}
-          onChange={(e) => set({ designId: e.target.value })}
-          hint="Colours, page background and header from a template. Choose Standard for the plain look. While a design is on, it replaces the Theme colour below."
-        >
-          <option value="">Standard</option>
-          {DESIGN_LIST.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.label}
-            </option>
-          ))}
-        </SelectBox>
-        {form.designId && caps.branding && (
-          <>
-            <TextInput
-              label="Small label above the title"
-              maxLength={80}
-              value={form.kicker}
-              onChange={(e) => set({ kicker: e.target.value })}
-            />
-            <TextInput
-              label="Tagline"
-              maxLength={120}
-              value={form.tagline}
-              onChange={(e) => set({ tagline: e.target.value })}
-            />
-          </>
-        )}
-        <MediaUpload
-          formId={form.id}
-          kind="logo"
-          label="Logo image"
-          hint={
-            form.headerImageUrl && !form.logoUrl
-              ? "Remove the header image to add a logo."
-              : "Shown at the top of your form instead of the EventFlow logo. You can use a logo or a header image, not both."
-          }
-          value={form.logoUrl}
-          disabled={!caps.branding || (!!form.headerImageUrl && !form.logoUrl)}
-          onChange={(url) => set({ logoUrl: url })}
-        />
-        <MediaUpload
-          formId={form.id}
-          kind="header"
-          label="Header image"
-          hint={
-            form.logoUrl && !form.headerImageUrl
-              ? "Remove the logo to add a header image."
-              : "A banner across the full top of your form. Its height follows the image. You can use a header image or a logo, not both."
-          }
-          value={form.headerImageUrl}
-          disabled={!caps.branding || (!!form.logoUrl && !form.headerImageUrl)}
-          onChange={(url) => set({ headerImageUrl: url })}
-        />
-        <MediaUpload
-          formId={form.id}
-          kind="background"
-          label="Background image"
-          hint="A subtle image behind the whole form page."
-          value={form.backgroundImageUrl}
-          disabled={!caps.branding}
-          onChange={(url) => set({ backgroundImageUrl: url })}
-        />
-
+      <div className="space-y-8 border-t border-[#e3e8f0] pt-5">
         <div>
-          <p id="theme-label" className="mb-2 text-sm font-medium text-[#0b1437]">
-            Theme
+          <h3 className="text-lg font-semibold tracking-tight text-[#0b1437]">Design &amp; layout</h3>
+          <p className="mt-1 text-sm text-[#5b6478]">
+            Free on every plan. Start with a template, then change anything you like. Your form updates in the preview as you go.
           </p>
-          <div role="radiogroup" aria-labelledby="theme-label" className="flex gap-3">
-            {(Object.keys(THEMES) as ThemeId[]).map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={form.theme === id}
-                aria-label={THEMES[id].label}
-                title={THEMES[id].label}
-                disabled={!caps.branding}
-                onClick={() => set({ theme: id })}
-                style={{ backgroundColor: THEMES[id].accent }}
-                className={`size-11 rounded-xl transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                  form.theme === id ? "ring-2 ring-[#2a55d4] ring-offset-2" : ""
-                }`}
-              />
-            ))}
-          </div>
         </div>
 
-        <SelectBox
-          label="Typography"
-          disabled={!caps.branding}
-          value={form.font}
-          onChange={(e) => set({ font: e.target.value as FontId })}
-        >
-          {(Object.keys(FONTS) as FontId[]).map((id) => (
-            <option key={id} value={id}>
-              {FONTS[id].label}
-            </option>
-          ))}
-        </SelectBox>
+        {/* 1. template */}
+        <section className="space-y-5" aria-labelledby="design-template">
+          <h4 id="design-template" className="text-base font-semibold text-[#0b1437]">1. Start from a template</h4>
+          <SelectBox
+            label="Template design"
+            value={form.designId}
+            onChange={(e) => set({ designId: e.target.value })}
+            hint="Sets the starting colours, page background and header. Choose Standard for the plain look."
+          >
+            <option value="">Standard</option>
+            {DESIGN_LIST.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.label}
+              </option>
+            ))}
+          </SelectBox>
+          {form.designId && (
+            <>
+              <TextInput
+                label="Small label above the title"
+                maxLength={80}
+                value={form.kicker}
+                onChange={(e) => set({ kicker: e.target.value })}
+              />
+              <TextInput
+                label="Tagline"
+                maxLength={120}
+                value={form.tagline}
+                onChange={(e) => set({ tagline: e.target.value })}
+              />
+            </>
+          )}
+        </section>
+
+        {/* 2. images */}
+        <section className="space-y-5" aria-labelledby="design-images">
+          <h4 id="design-images" className="text-base font-semibold text-[#0b1437]">2. Your images</h4>
+          <MediaUpload
+            formId={form.id}
+            kind="logo"
+            label="Logo image"
+            hint={
+              form.headerImageUrl && !form.logoUrl
+                ? "Remove the header image to add a logo."
+                : "Shown at the top of your form. You can use a logo or a header image, not both."
+            }
+            value={form.logoUrl}
+            disabled={!!form.headerImageUrl && !form.logoUrl}
+            onChange={(url) => set({ logoUrl: url })}
+          />
+          {form.logoUrl && (
+            <div>
+              <p id="logo-size-label" className="mb-2 text-sm font-medium text-[#0b1437]">Logo size</p>
+              <div role="radiogroup" aria-labelledby="logo-size-label" className="flex flex-wrap gap-2">
+                {(Object.keys(LOGO_SIZES) as LogoSize[]).map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.style.logoSize === id}
+                    onClick={() => setStyle({ logoSize: id })}
+                    className={`h-11 rounded-xl border px-4 text-sm font-medium transition ${
+                      form.style.logoSize === id
+                        ? "border-[#14246b] bg-[#14246b] text-white"
+                        : "border-[#e3e8f0] bg-white text-[#0b1437] hover:border-[#14246b]"
+                    }`}
+                  >
+                    {LOGO_SIZES[id].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <MediaUpload
+            formId={form.id}
+            kind="header"
+            label="Header image"
+            hint={
+              form.logoUrl && !form.headerImageUrl
+                ? "Remove the logo to add a header image."
+                : "A banner across the full top of your form. Its height follows the image. You can use a header image or a logo, not both."
+            }
+            value={form.headerImageUrl}
+            disabled={!!form.logoUrl && !form.headerImageUrl}
+            onChange={(url) => set({ headerImageUrl: url })}
+          />
+          <MediaUpload
+            formId={form.id}
+            kind="background"
+            label="Background image"
+            hint="A subtle image behind the whole form page."
+            value={form.backgroundImageUrl}
+            onChange={(url) => set({ backgroundImageUrl: url })}
+          />
+        </section>
+
+        {/* 3. colours */}
+        <section className="space-y-5" aria-labelledby="design-colours">
+          <div>
+            <h4 id="design-colours" className="text-base font-semibold text-[#0b1437]">3. Colours</h4>
+            <p className="mt-1 text-sm text-[#5b6478]">
+              Pick a colour for each part of your form. Anything you leave on “Template colour” follows your template.
+            </p>
+          </div>
+
+          <div>
+            <p id="theme-label" className="mb-2 text-sm font-medium text-[#0b1437]">Quick button colour</p>
+            <div role="radiogroup" aria-labelledby="theme-label" className="flex gap-3">
+              {(Object.keys(THEMES) as ThemeId[]).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={form.theme === id && !form.style.accent}
+                  aria-label={THEMES[id].label}
+                  title={THEMES[id].label}
+                  onClick={() => set({ theme: id, style: { ...form.style, accent: "" } })}
+                  style={{ backgroundColor: THEMES[id].accent }}
+                  className={`size-11 rounded-xl transition ${
+                    form.theme === id && !form.style.accent ? "ring-2 ring-[#2a55d4] ring-offset-2" : ""
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          <ColorField label="Page background" hint="The area around your form" value={form.style.pageBg} fallback={look.pageBg || "#ffffff"} onChange={(v) => setStyle({ pageBg: v })} />
+          <ColorField label="Header" hint="The coloured band at the top, behind your title" value={form.style.headerBg} fallback={look.headerBg.startsWith("#") ? look.headerBg : "#14246b"} onChange={(v) => setStyle({ headerBg: v })} />
+          <ColorField label="Form card" hint="The panel your questions sit on" value={form.style.cardBg} fallback={look.cardBg} onChange={(v) => setStyle({ cardBg: v })} />
+          <ColorField label="Buttons and highlights" hint="The Submit button, ticks and the line around a box you are typing in" value={form.style.accent} fallback={look.accent} onChange={(v) => setStyle({ accent: v })} />
+          <ColorField label="Question labels" hint="The text above each box" value={form.style.labelColor} fallback={look.label || look.ink} onChange={(v) => setStyle({ labelColor: v })} />
+
+          <details className="rounded-xl border border-[#e3e8f0] bg-[#f7f9fd] px-4 py-3">
+            <summary className="cursor-pointer text-sm font-medium text-[#0b1437]">More colours</summary>
+            <div className="mt-4 space-y-5">
+              <ColorField label="Header text" hint="Your title and description in the header" value={form.style.headerText} fallback={look.headerText.startsWith("#") ? look.headerText : "#ffffff"} onChange={(v) => setStyle({ headerText: v })} />
+              <ColorField label="Answer text" hint="What people type, and the other text on the card" value={form.style.textColor} fallback={look.ink} onChange={(v) => setStyle({ textColor: v })} />
+              <ColorField label="Box fill" hint="The inside of each answer box" value={form.style.fieldBg} fallback={look.fieldBg.startsWith("#") ? look.fieldBg : "#ffffff"} onChange={(v) => setStyle({ fieldBg: v })} />
+              <ColorField label="Box border" hint="The line around each answer box" value={form.style.fieldBorder} fallback={look.line.startsWith("#") ? look.line : "#dfe3ea"} onChange={(v) => setStyle({ fieldBorder: v })} />
+            </div>
+          </details>
+
+          <button
+            type="button"
+            onClick={() => set({ style: { ...form.style, pageBg: "", cardBg: "", headerBg: "", headerText: "", accent: "", labelColor: "", textColor: "", fieldBg: "", fieldBorder: "" } })}
+            className="text-sm font-medium text-[#2a55d4] hover:underline"
+          >
+            Reset all colours to the template
+          </button>
+        </section>
+
+        {/* 4. fonts */}
+        <section className="space-y-5" aria-labelledby="design-fonts">
+          <h4 id="design-fonts" className="text-base font-semibold text-[#0b1437]">4. Fonts</h4>
+          <SelectBox label="Main font" hint="Used for your title and the rest of the form" value={form.font} onChange={(e) => set({ font: e.target.value as FontId })}>
+            {(Object.keys(FONTS) as FontId[]).map((id) => (
+              <option key={id} value={id}>
+                {FONTS[id].label}
+              </option>
+            ))}
+          </SelectBox>
+          <SelectBox label="Label font" hint="The question text above each box" value={form.style.labelFont} onChange={(e) => setStyle({ labelFont: e.target.value })}>
+            <option value="">Same as main font</option>
+            {Object.entries(TEXT_FONTS).map(([id, f]) => (
+              <option key={id} value={id}>
+                {f.label}
+              </option>
+            ))}
+          </SelectBox>
+          <SelectBox label="Input font" hint="What people type inside the boxes" value={form.style.inputFont} onChange={(e) => setStyle({ inputFont: e.target.value })}>
+            <option value="">Same as main font</option>
+            {Object.entries(TEXT_FONTS).map(([id, f]) => (
+              <option key={id} value={id}>
+                {f.label}
+              </option>
+            ))}
+          </SelectBox>
+        </section>
+
+        {/* 5. input boxes */}
+        <section className="space-y-4" aria-labelledby="design-inputs">
+          <h4 id="design-inputs" className="text-base font-semibold text-[#0b1437]">5. Answer box style</h4>
+          <div role="radiogroup" aria-labelledby="design-inputs" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {(Object.keys(INPUT_STYLES) as InputStyleId[]).map((id) => {
+              const on = form.style.inputStyle === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setStyle({ inputStyle: id })}
+                  className={`rounded-xl border p-3 text-left transition ${on ? "border-[#14246b] ring-2 ring-[#14246b]/20" : "border-[#e3e8f0] hover:border-[#14246b]"}`}
+                >
+                  <span aria-hidden className="block h-8 w-full bg-white" style={sampleStyle(id)} />
+                  <span className="mt-2 block text-sm font-medium text-[#0b1437]">{INPUT_STYLES[id].label}</span>
+                  <span className="block text-xs text-[#5b6478]">{INPUT_STYLES[id].hint}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       </div>
     </div>
   );
@@ -592,7 +772,7 @@ export default function EditTab({
 
         <div className="mt-6">
           <span
-            style={{ backgroundColor: THEMES[caps.branding ? form.theme : "navy"].accent, color: THEMES[caps.branding ? form.theme : "navy"].onAccent }}
+            style={{ backgroundColor: lookOf(form).accent, color: lookOf(form).onAccent }}
             className="inline-flex h-12 items-center rounded-xl px-6 text-base font-medium shadow-md"
           >
             {form.submitText || "Submit"}

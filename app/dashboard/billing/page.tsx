@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import BillingPlans from "@/components/workspace/BillingPlans";
 
-import { getPlan } from "@/lib/plans";
+import { FORMS_CEILING, getPlan } from "@/lib/plans";
 import { getBilling } from "@/lib/workspace-data";
 
 export const metadata: Metadata = { title: "Billing | EventFlow Forms" };
@@ -16,9 +16,10 @@ async function BillingContent() {
   const plan = getPlan(billing.planId) ?? getPlan("free")!;
 
   const rows = [
-    { label: "Forms", used: billing.usage.forms, limit: plan.limits.forms },
-    { label: "Submissions / month", used: billing.usage.submissions, limit: plan.limits.submissions },
-    { label: "Workspace seats", used: billing.usage.seats, limit: plan.limits.seats },
+    // Every plan can make unlimited forms, so show the count without a limit.
+    { label: "Forms", used: billing.usage.forms, limit: plan.limits.forms, unlimited: plan.limits.forms >= FORMS_CEILING },
+    { label: "Submissions / month", used: billing.usage.submissions, limit: plan.limits.submissions, unlimited: false },
+    { label: "Workspace seats", used: billing.usage.seats, limit: plan.limits.seats, unlimited: false },
   ];
 
   return (
@@ -35,7 +36,15 @@ async function BillingContent() {
           <div key={r.label}>
             <dt className="text-base text-[#5b6478]">{r.label}</dt>
             <dd className="mt-3 text-3xl font-semibold tracking-tight text-[#0b1437]">
-              {num(r.used)} / {num(r.limit)}
+              {r.unlimited ? (
+                <>
+                  {num(r.used)} <span className="text-lg font-normal text-[#5b6478]">· Unlimited</span>
+                </>
+              ) : (
+                <>
+                  {num(r.used)} / {num(r.limit)}
+                </>
+              )}
             </dd>
           </div>
         ))}
