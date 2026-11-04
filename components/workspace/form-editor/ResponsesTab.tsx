@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Inbox } from "lucide-react";
+import ResponsesAssistant from "./ResponsesAssistant";
 import { optionsFor, type FormDoc, type FormField, type FormResponse, answerText, isComposite  } from "@/lib/form-types";
 
 const text = (v: string | string[] | undefined) => (Array.isArray(v) ? v.join(", ") : (v ?? ""));
@@ -172,6 +173,9 @@ export default function ResponsesTab({ form, responses }: { form: FormDoc; respo
           ))}
         </div>
       )}
+
+      {/* Floating "Ask AI" helper */}
+      {responses.length > 0 && <ResponsesAssistant formId={form.id} />}
     </>
   );
 }

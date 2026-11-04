@@ -84,11 +84,11 @@ export default function ReferralDashboard() {
 
   const status =
     reward.state === "available"
-      ? { title: "Reward unlocked", body: `${reward.percent}% off your next plan purchase. It's applied at checkout.`, cls: "border-[#bfe5cc] bg-[#e3f7ea]" }
+      ? { title: "Reward unlocked", body: `${reward.percent}% off your next subscription, one time. It's applied at checkout.`, cls: "border-[#bfe5cc] bg-[#e3f7ea]" }
       : reward.state === "reserved"
         ? { title: "Reward in use", body: "It's set aside for a checkout in progress. If that payment doesn't go through, it comes back.", cls: "border-[#f3e0a8] bg-[#fff6e0]" }
         : reward.state === "redeemed"
-          ? { title: "Reward used", body: `Used${reward.redeemedAt ? ` on ${new Date(reward.redeemedAt).toLocaleDateString()}` : ""}. ${data.allowMultiple ? "Keep inviting to earn another." : "It can't be used again."}`, cls: "border-[#e3e8f0] bg-[#f6f8fc]" }
+          ? { title: "Reward used", body: `Used${reward.redeemedAt ? ` on ${new Date(reward.redeemedAt).toLocaleDateString()}` : ""}. ${data.allowMultiple ? `Invite ${data.target} more friends to earn ${data.discountPercent}% off again.` : "It can't be used again."}`, cls: "border-[#e3e8f0] bg-[#f6f8fc]" }
           : reward.state === "expired"
             ? { title: "Reward expired", body: "This reward is no longer valid.", cls: "border-[#f1c9c9] bg-[#fdeaea]" }
             : { title: "Not yet eligible", body: `${data.target - data.progress} more successful referral${data.target - data.progress === 1 ? "" : "s"} to unlock ${data.discountPercent}% off.`, cls: "border-[#e3e8f0] bg-[#f6f8fc]" };
@@ -101,6 +101,9 @@ export default function ReferralDashboard() {
         </h2>
         <p className="mt-1 text-sm text-[#5b6478]">
           A friend counts once they sign up, create a form <strong>and publish it</strong>. Signing up alone doesn&apos;t count.
+        </p>
+        <p className="mt-1 text-sm text-[#5b6478]">
+          The discount applies <strong>once</strong>, to your next subscription. Invite another {data.target} friends to earn it again.
         </p>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <input readOnly value={data.link} onFocus={(e) => e.currentTarget.select()} aria-label="Your referral link" className="h-12 min-w-0 flex-1 rounded-xl border border-[#e3e8f0] bg-[#f6f8fc] px-4 text-base text-[#0b1437]" />

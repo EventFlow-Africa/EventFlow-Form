@@ -145,6 +145,17 @@ export default function ShareLinkCard({ form }: { form: FormDoc }) {
         <p aria-live="polite" className="sr-only">
           {copied ? "Link copied" : ""}
         </p>
+        <button
+          type="button"
+          onClick={() => {
+            const box = document.getElementById("slug");
+            box?.scrollIntoView({ behavior: "smooth", block: "center" });
+            (box as HTMLInputElement | null)?.focus();
+          }}
+          className="mt-2 text-sm font-medium text-[#2a55d4] hover:underline"
+        >
+          Make the link shorter or change its name
+        </button>
       </div>
 
       <div className="flex flex-wrap gap-2">

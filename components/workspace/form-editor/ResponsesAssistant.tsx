@@ -1,0 +1,191 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ArrowUp, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
+import { notifyError } from "@/lib/toast";
+
+type Msg = { id: string; role: "user" | "assistant"; text: string };
+
+const SUGGESTIONS = [
+  "Summarize my registrations",
+  "What are people answering most often?",
+  "Who registered this week?",
+  "Write a thank-you message for everyone who registered",
+];
+
+/** A floating "Ask AI" helper for one form's responses. It only reads, it never changes anything. */
+export default function ResponsesAssistant({ formId }: { formId: string }) {
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState<Msg[]>([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (open) endRef.current?.scrollIntoView({ block: "end" });
+  }, [messages, busy, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    inputRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const ask = async (raw: string) => {
+    const question = raw.trim();
+    if (!question || busy) return;
+    const userMsg: Msg = { id: crypto.randomUUID(), role: "user", text: question };
+    const history = messages.map(({ role, text }) => ({ role, text }));
+    setMessages((m) => [...m, userMsg]);
+    setInput("");
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/forms/${formId}/insights`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, history }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { answer?: string; error?: string };
+      if (!res.ok || !data.answer) throw new Error(data.error || "Something went wrong. Please try again.");
+      setMessages((m) => [...m, { id: crypto.randomUUID(), role: "assistant", text: data.answer! }]);
+    } catch (err) {
+      // Give the question back so nothing is lost.
+      setMessages((m) => m.filter((x) => x.id !== userMsg.id));
+      setInput(question);
+      notifyError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="fixed bottom-6 right-6 z-30 inline-flex h-14 items-center gap-2 rounded-full bg-[#14246b] px-6 text-base font-medium text-white shadow-xl transition hover:bg-[#0b1437] focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
+        <Sparkles className="size-5" aria-hidden /> Ask AI
+      </button>
+    );
+  }
+
+  return (
+    <section
+      aria-label="Ask AI about your responses"
+      className="fixed bottom-4 right-4 z-40 flex h-[min(36rem,calc(100vh-2rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-[#e3e8f0] bg-white shadow-2xl"
+    >
+      <header className="flex items-center justify-between gap-2 border-b border-[#e3e8f0] px-4 py-3">
+        <p className="flex items-center gap-2 text-base font-semibold text-[#0b1437]">
+          <Sparkles className="size-5 text-[#2a55d4]" aria-hidden /> Ask AI
+        </p>
+        <div className="flex items-center gap-1">
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setMessages([])}
+              disabled={busy}
+              aria-label="Start over"
+              title="Start over"
+              className="grid size-9 place-items-center rounded-lg text-[#5b6478] transition hover:bg-[#edf1f8] hover:text-[#0b1437] disabled:opacity-50"
+            >
+              <RotateCcw className="size-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close"
+            className="grid size-9 place-items-center rounded-lg text-[#5b6478] transition hover:bg-[#edf1f8] hover:text-[#0b1437]"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
+      </header>
+
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        {messages.length === 0 && (
+          <div>
+            <p className="text-sm text-[#5b6478]">
+              Ask me anything about the people who filled in this form. I read your responses and answer from them.
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => ask(s)}
+                  className="rounded-xl border border-[#e3e8f0] bg-white px-4 py-2.5 text-left text-sm text-[#0b1437] transition hover:border-[#14246b]"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {messages.map((m) =>
+          m.role === "user" ? (
+            <p key={m.id} className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-[#14246b] px-4 py-2.5 text-sm text-white">
+              {m.text}
+            </p>
+          ) : (
+            <p key={m.id} className="max-w-[92%] whitespace-pre-wrap rounded-2xl rounded-bl-md bg-[#f1f4fa] px-4 py-3 text-sm leading-relaxed text-[#0b1437]">
+              {m.text}
+            </p>
+          ),
+        )}
+
+        {busy && (
+          <p className="flex items-center gap-2 text-sm text-[#5b6478]" aria-live="polite">
+            <Loader2 className="size-4 animate-spin" aria-hidden /> Reading your responses…
+          </p>
+        )}
+        <div ref={endRef} />
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void ask(input);
+        }}
+        className="border-t border-[#e3e8f0] p-3"
+      >
+        <div className="flex items-end gap-2">
+          <label htmlFor="ask-ai-input" className="sr-only">
+            Your question
+          </label>
+          <textarea
+            id="ask-ai-input"
+            ref={inputRef}
+            rows={2}
+            value={input}
+            maxLength={1000}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void ask(input);
+              }
+            }}
+            placeholder="Ask about your responses…"
+            className="min-h-[3rem] flex-1 resize-none rounded-xl border border-[#e3e8f0] px-3 py-2 text-sm text-[#0b1437] outline-none placeholder:text-[#8a93a6] focus:border-[#14246b]"
+          />
+          <button
+            type="submit"
+            disabled={!input.trim() || busy}
+            aria-label="Send"
+            className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#14246b] text-white transition hover:bg-[#0b1437] disabled:cursor-not-allowed disabled:bg-[#8793b0]"
+          >
+            <ArrowUp className="size-5" />
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}

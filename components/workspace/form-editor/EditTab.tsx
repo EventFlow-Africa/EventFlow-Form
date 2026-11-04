@@ -319,13 +319,15 @@ function FormPanel({ form, update, caps }: { form: FormDoc; update: Update; caps
         ))}
       </SelectBox>
       <TextInput label="Submit button text" value={form.submitText} onChange={(e) => set({ submitText: e.target.value })} />
-      <Switch
-        label="Show “Powered by EventFlow” at the bottom"
-        checked={form.showLogo || !caps.branding}
-        disabled={!caps.branding}
-        onChange={(v) => set({ showLogo: v })}
-        hint={!caps.branding ? "On the Free plan a small “Powered by EventFlow” link stays at the bottom. Upgrade to Builder to hide it." : "Turn off to hide the “Powered by EventFlow” link at the bottom of your form."}
-      />
+      {/* Paid plans only. Free forms don't show this option at all. */}
+      {caps.branding && (
+        <Switch
+          label="Remove EventFlow watermark"
+          checked={!form.showLogo}
+          onChange={(v) => set({ showLogo: !v })}
+          hint="Hides the small “Powered by EventFlow” link at the bottom of your form."
+        />
+      )}
       <Switch
         label="Show icons beside questions"
         checked={form.showIcons}

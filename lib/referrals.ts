@@ -11,11 +11,11 @@ import { HttpError } from "./forms-store";
 /** Successful referrals needed to earn a reward. */
 export const REFERRALS_NEEDED = 4;
 
-/** Discount, in percent, on the next plan purchase. */
-export const DISCOUNT_PERCENT = 40;
+/** Discount, in percent, on the next plan purchase. Each reward is used once, on one subscription. */
+export const DISCOUNT_PERCENT = 50;
 
-/** UNDECIDED: can a person earn more than one reward? false = only the first 4 referrals earn one. */
-export const ALLOW_MULTIPLE_REWARDS = false;
+/** Decided: every further group of 4 successful referrals earns a new one-time reward. */
+export const ALLOW_MULTIPLE_REWARDS = true;
 
 /** UNDECIDED: days a reward stays usable after it is earned. 0 = it never expires. */
 export const REWARD_VALID_DAYS = 0;
