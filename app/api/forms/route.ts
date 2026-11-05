@@ -25,25 +25,22 @@ export async function POST(request: Request) {
   }
 
   try {
-        if (body.source === "template") {
+    if (body.source === "template") {
       const template = typeof body.templateId === "string" ? getTemplate(body.templateId) : undefined;
       if (!template) return NextResponse.json({ error: "That template doesn't exist." }, { status: 400 });
 
-      // Template designs are for Builder and above. Free gets the questions with the standard look.
-      const profile = await getUserProfile(auth.workspaceId);
-      const designed = capabilitiesFor(profile?.plan ?? "free").branding;
-
+      // Template designs are free on every plan.
       const id = await createForm(auth.workspaceId, {
         title: template.title,
         description: template.subtitle,
         purpose: USE_CASES.find((u) => u.category === template.category)?.label ?? "General",
         submitText: template.ctaLabel,
         fields: fieldsFromTemplate(template.fields),
-        ...(designed
-          ? { designId: designIdForTemplate(template), kicker: template.kicker, tagline: template.tagline ?? "" }
-          : {}),
+        designId: designIdForTemplate(template),
+        kicker: template.kicker,
+        tagline: template.tagline ?? "",
       });
-      return NextResponse.json({ id, designApplied: designed });
+      return NextResponse.json({ id, designApplied: true });
     }
 
     if (body.source === "blank") {

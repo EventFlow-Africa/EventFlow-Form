@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Code2, Copy, Download, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronDown, Code2, Copy, Download, Trash2 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { exportFormResponses } from "@/lib/csv";
 import { notifyError, toast } from "@/lib/toast";
@@ -38,14 +38,44 @@ const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : "");
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
-function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+/** One collapsible group of settings. Only the title shows until it is opened. */
+function Section({
+  title,
+  description,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  description?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  const id = `settings-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
-    <section className="grid gap-6 border-t border-[#e3e8f0] py-10 first:border-t-0 first:pt-0 md:grid-cols-[14rem_minmax(0,1fr)]">
-      <div>
-        <h2 className="text-xl font-semibold tracking-tight text-[#0b1437]">{title}</h2>
-        {description && <p className="mt-2 text-sm text-[#5b6478]">{description}</p>}
-      </div>
-      <div className="max-w-2xl space-y-6">{children}</div>
+    <section className="overflow-hidden rounded-2xl border border-[#e3e8f0] bg-white shadow-sm">
+      <h2>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={`${id}-panel`}
+          id={`${id}-button`}
+          className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition hover:bg-[#f7f9fd] sm:px-6 sm:py-5"
+        >
+          <span className="min-w-0">
+            <span className="block text-lg font-semibold tracking-tight text-[#0b1437]">{title}</span>
+            {description && <span className="mt-1 block text-sm font-normal text-[#5b6478]">{description}</span>}
+          </span>
+          <ChevronDown className={`size-5 shrink-0 text-[#5b6478] transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+        </button>
+      </h2>
+      {open && (
+        <div id={`${id}-panel`} role="region" aria-labelledby={`${id}-button`} className="space-y-6 border-t border-[#e3e8f0] px-5 py-6 sm:px-6">
+          {children}
+        </div>
+      )}
     </section>
   );
 }
@@ -61,6 +91,18 @@ export default function SettingsTab({
   onResponsesDeleted,
 }: Props) {
   const live = form.status === "published";
+  // One group is open at a time. General starts open; click a title to open it, click again to close it.
+  const [openSection, setOpenSection] = useState<string | null>("General");
+  const sec = (title: string) => ({ open: openSection === title, onToggle: () => setOpenSection((cur) => (cur === title ? null : title)) });
+  // Other parts of the page can ask for a group to open (for example "change the link name").
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const name = (e as CustomEvent<string>).detail;
+      if (typeof name === "string") setOpenSection(name);
+    };
+    window.addEventListener("ef-open-section", onOpen);
+    return () => window.removeEventListener("ef-open-section", onOpen);
+  }, []);
   const [slug, setSlug] = useState(form.slug);
   const [slugBusy, setSlugBusy] = useState(false);
   const [embedOpen, setEmbedOpen] = useState(false);
@@ -167,8 +209,8 @@ export default function SettingsTab({
   };
 
   return (
-    <div>
-      <Section title="General" description="Basic information about this form.">
+    <div className="space-y-4">
+      <Section title="General" description="Basic information about this form." {...sec("General")}>
         <TextInput label="Form name" value={form.title} onChange={(e) => update((f) => ({ ...f, title: e.target.value }))} />
         <TextArea
           label="Description"
@@ -219,7 +261,7 @@ export default function SettingsTab({
         </div>
       </Section>
 
-      <Section title="After someone submits" description="Show a message, send people to a URL, or route them based on their answers.">
+      <Section title="After someone submits" description="Show a message, send people to a URL, or route them based on their answers." {...sec("After someone submits")}>
         <AfterSubmitFields form={form} update={update} caps={caps} emailProviderConnected={emailProviderConnected} />
         <TextInput
           label="Closed-form message"
@@ -232,6 +274,7 @@ export default function SettingsTab({
       <Section
         title="Availability"
         description="Choose when people can respond, and how many times each person can respond."
+        {...sec("Availability")}
       >
         <div>
           <Switch
@@ -311,6 +354,7 @@ export default function SettingsTab({
       <Section
         title="Notifications"
         description="Get an email when someone submits this form. Free on every plan."
+        {...sec("Notifications")}
       >
         <Switch
           label="Email me when someone submits"
@@ -340,6 +384,7 @@ export default function SettingsTab({
       <Section
         title="Sharing"
         description={live ? "Share this link or QR code anywhere. It works on every plan." : "Publish the form to make the link and QR code work."}
+        {...sec("Sharing")}
       >
         <ShareLinkCard form={form} />
 
@@ -355,7 +400,7 @@ export default function SettingsTab({
         </div>
       </Section>
 
-      <Section title="Responses" description={`${responses.length} ${responses.length === 1 ? "response" : "responses"} collected.`}>
+      <Section title="Responses" description={`${responses.length} ${responses.length === 1 ? "response" : "responses"} collected.`} {...sec("Responses")}>
         <div className="flex flex-wrap gap-3">
           <button type="button" onClick={() => exportFormResponses(form, responses)} disabled={responses.length === 0} className={buttonOutline}>
             <Download className="size-4" aria-hidden /> Export CSV

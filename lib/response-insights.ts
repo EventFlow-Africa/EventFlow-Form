@@ -1,6 +1,6 @@
 import { GoogleGenAI, type Content } from "@google/genai";
 import { answerText, hasOptions, optionsFor, type FormDoc, type FormField, type FormResponse } from "./form-types";
-import { MODEL, friendlyError } from "./ai-builder";
+import { friendlyError, generateWithFallback } from "./ai-builder";
 import { HttpError } from "./forms-store";
 
 /** How many of the newest responses the AI reads in full. Totals and counts always cover every response. */
@@ -95,8 +95,7 @@ export async function askAboutResponses(input: {
   });
 
   try {
-    const res = await ai.models.generateContent({
-      model: MODEL,
+    const res = await generateWithFallback(ai, {
       contents,
       config: { systemInstruction: SYSTEM, maxOutputTokens: 2048 },
     });

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Check } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { ANNUAL_DISCOUNT, FORMS_CEILING, PLANS, getPlan, naira, priceFor, type Plan } from "@/lib/plans";
-import { cancelScheduledChange, scheduleDowngrade, startUpgrade } from "@/lib/workspace-client";
+import { cancelScheduledChange, scheduleDowngrade, startUpgrade, verifyPayment } from "@/lib/workspace-client";
 import type { BillingData } from "@/lib/workspace-data";
 
 const num = (n: number) => n.toLocaleString("en-US");
@@ -60,9 +61,9 @@ function DowngradeModal({
   return (
     <Modal
       title={`Switch to ${target.name}?`}
-      description={`Your plan changes ${
-        renewsOn ? `on ${formatDate(renewsOn)}` : "at the end of your current billing period"
-      }. Until then you keep everything in ${current.name}.`}
+      description={`Your ${current.name} plan stays active ${
+        renewsOn ? `until ${formatDate(renewsOn)}` : "until the end of your paid period"
+      }. After that, pay for ${target.name} to continue on it. Until then you keep everything in ${current.name}.`}
       onClose={onClose}
       maxWidth="max-w-[34rem]"
     >
@@ -125,6 +126,42 @@ export default function BillingPlans({ data }: { data: BillingData }) {
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   const scheduledPlan = scheduled ? getPlan(scheduled.planId) : undefined;
+  const router = useRouter();
+  const params = useSearchParams();
+  const returnedRef = params.get("reference") ?? params.get("trxref");
+
+  // Back from Paystack: confirm the payment straight away instead of waiting for the webhook.
+  useEffect(() => {
+    if (!returnedRef) return;
+    let stop = false;
+    (async () => {
+      setMessage({ kind: "ok", text: "Confirming your payment…" });
+      for (let i = 0; i < 6 && !stop; i++) {
+        try {
+          const { status } = await verifyPayment(returnedRef);
+          if (stop) return;
+          if (status === "paid") {
+            setMessage({ kind: "ok", text: "Payment received. Your plan is now active. Thank you!" });
+            router.replace("/dashboard/billing");
+            router.refresh();
+            return;
+          }
+          if (status === "failed") {
+            setMessage({ kind: "error", text: "That payment didn't go through, and you haven't been charged. You can try again." });
+            router.replace("/dashboard/billing");
+            return;
+          }
+        } catch {
+          /* try again below */
+        }
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+      if (!stop) setMessage({ kind: "ok", text: "We're still confirming your payment. Your plan will update within a few minutes. Refresh this page to check." });
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [returnedRef, router]);
 
   const upgrade = async (p: Plan) => {
     setMessage(null);
@@ -189,6 +226,10 @@ export default function BillingPlans({ data }: { data: BillingData }) {
         </div>
       </div>
 
+      <p className="mt-3 text-center text-xs text-[#5b6478]">
+        You pay for one {annual ? "year" : "month"} at a time. We remind you before it ends, and nothing is charged automatically.
+      </p>
+
       <div className="mt-4 min-h-6 text-center" aria-live="polite">
         {message && (
           <p className={`text-sm font-medium ${message.kind === "ok" ? "text-emerald-700" : "text-red-600"}`}>
@@ -205,7 +246,18 @@ export default function BillingPlans({ data }: { data: BillingData }) {
           const isUpgrade = p.monthly > current.monthly;
 
           let button: React.ReactNode;
-          if (isCurrent) {
+          if (isCurrent && p.monthly > 0 && data.renewsOn) {
+            button = (
+              <button
+                type="button"
+                onClick={() => upgrade(p)}
+                disabled={busyId === p.id}
+                className={`${baseBtn} bg-[#14246b] text-white shadow-md hover:bg-[#0b1437] disabled:opacity-60`}
+              >
+                {busyId === p.id ? "Opening checkout…" : `Renew ${p.name}`} <ArrowRight className="size-4" />
+              </button>
+            );
+          } else if (isCurrent) {
             button = (
               <button type="button" disabled className={`${baseBtn} cursor-default bg-[#8793b0] text-white`}>
                 Current plan

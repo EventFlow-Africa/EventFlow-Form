@@ -5,19 +5,36 @@
   Place at: components/workspace/WorkspaceTemplates.tsx
 */
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import TemplateGallery from "@/components/templates/TemplateGallery";
 import type { Template } from "@/lib/templates";
 import { createFormFromTemplate } from "@/lib/workspace-client";
 
 export default function WorkspaceTemplates() {
   const router = useRouter();
+  const pathname = usePathname();
   const [creating, setCreating] = useState("");
   const [error, setError] = useState("");
 
+  // Coming back to this page (Back button, or any visit) always starts fresh.
+  // Without this, "Creating…" stays stuck and every Use and Preview click is ignored until a refresh.
+  useEffect(() => {
+    setCreating("");
+    setError("");
+  }, [pathname]);
+
+  // Browsers that restore the page from memory on Back fire this event instead.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setCreating("");
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
   const useTemplate = async (t: Template) => {
-    if (creating) return; // ignore double clicks
+    if (creating) return; // ignore double clicks while a form is being made
     setError("");
     setCreating(t.name);
     try {

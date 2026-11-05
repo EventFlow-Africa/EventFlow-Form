@@ -52,7 +52,7 @@ async function BillingContent() {
 
       {billing.renewsOn && plan.monthly > 0 && (
         <p className="mt-4 text-sm text-[#5b6478]">
-          Your plan renews on {formatDate(billing.renewsOn)}, billed {billing.billing ?? "monthly"}.
+          Your {plan.name} plan is active until {formatDate(billing.renewsOn)}. Renew before then to keep it.
         </p>
       )}
 

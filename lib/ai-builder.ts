@@ -5,13 +5,42 @@ import {
   Type,
   type Content,
   type FunctionDeclaration,
+  type GenerateContentParameters,
 } from "@google/genai";
 import { TYPE_LABEL, hasOptions, type FieldType } from "./form-types";
 import { ALL_CAPABILITIES, sanitizeFormInput } from "./form-validate";
 import { HttpError } from "./forms-store";
 import type { BuilderMessage, FormDraft } from "./workspace-data";
 
-export const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+export const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+/** Used when the main model is overloaded. Set GEMINI_FALLBACK_MODEL to change it. */
+export const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite";
+
+const isBusy = (err: unknown) => {
+  const status = (err as { status?: unknown })?.status;
+  const message = err instanceof Error ? err.message : "";
+  return status === 503 || status === 429 || /UNAVAILABLE|high demand|overloaded/i.test(message);
+};
+
+/**
+ * Asks Gemini. If Google is briefly overloaded it tries once more, then switches to the backup model,
+ * so a busy moment on Google's side rarely reaches the person.
+ */
+export async function generateWithFallback(ai: GoogleGenAI, params: Omit<GenerateContentParameters, "model">) {
+  const attempts: string[] = [MODEL, MODEL, FALLBACK_MODEL];
+  let lastError: unknown;
+  for (let i = 0; i < attempts.length; i++) {
+    try {
+      return await ai.models.generateContent({ ...params, model: attempts[i] });
+    } catch (err) {
+      lastError = err;
+      if (!isBusy(err) || i === attempts.length - 1) throw err;
+      if (attempts[i + 1] === attempts[i]) await new Promise((r) => setTimeout(r, 1200));
+    }
+  }
+  throw lastError;
+}
+
 const FIELD_TYPES = Object.keys(TYPE_LABEL) as FieldType[];
 
 /**
@@ -108,7 +137,7 @@ export function friendlyError(err: unknown): HttpError {
     return new HttpError(503, "The AI is busy right now. Please try again in a moment.");
   }
   if (status === 404) {
-    console.error("[builder] Model not found. Set GEMINI_MODEL in .env.local to a current model name from Google AI Studio.");
+    console.error("[builder] Model not found. Set GEMINI_MODEL in your environment variables (Vercel) to a current model name, for example gemini-3.8-flash.");
     return new HttpError(503, "The AI builder isn't set up correctly yet. Please try again later.");
   }
   if (status === 401 || status === 403 || (status === 400 && /api key/i.test(message))) {
@@ -147,8 +176,7 @@ export async function askBuilder(input: {
 
   let res: Awaited<ReturnType<typeof ai.models.generateContent>>;
   try {
-    res = await ai.models.generateContent({
-      model: MODEL,
+    res = await generateWithFallback(ai, {
       contents,
       config: {
         systemInstruction: systemFor(mode),

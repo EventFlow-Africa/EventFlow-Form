@@ -11,6 +11,7 @@ import { getSession } from "./session";
 import { getUserProfile, hasPasswordSignIn } from "./user-profile";
 import { getFormForEditor, getFormTotals, getUsageSummary, listContacts, listFormItems } from "./forms-store";
 import { listInvitations, listMembers } from "./team-store";
+import { getSubscription } from "./billing-store";
 import { loadConversation } from "./builder-store";
 import { getWorkspaceContext, roleAtLeast } from "./workspace";
 import type { FormDoc, FormField, FormResponse } from "./form-types";
@@ -362,17 +363,20 @@ export async function getBilling(): Promise<BillingData> {
   if (!ctx) redirect("/login");
   const ws = ctx.workspaceId;
 
-  const [totals, usage, profile, members] = await Promise.all([
+  const [totals, usage, profile, members, subscription] = await Promise.all([
     getFormTotals(ws),
     getUsageSummary(ws),
     getUserProfile(ws),
     listMembers(ws, ctx.userId),
+    getSubscription(ws),
   ]);
   const planId = getPlan(profile?.plan ?? "free") ? (profile?.plan ?? "free") : "free";
 
   return {
     planId,
-    billing: null, // TODO: monthly or yearly once payments are connected
+    billing: subscription.billing,
+    renewsOn: subscription.renewsOn,
+    scheduledChange: subscription.scheduledChange,
     usage: { forms: totals.forms, submissions: usage.submissionsThisMonth, seats: members.length },
   };
 }

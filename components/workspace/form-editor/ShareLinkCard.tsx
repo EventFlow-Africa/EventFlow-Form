@@ -148,9 +148,13 @@ export default function ShareLinkCard({ form }: { form: FormDoc }) {
         <button
           type="button"
           onClick={() => {
-            const box = document.getElementById("slug");
-            box?.scrollIntoView({ behavior: "smooth", block: "center" });
-            (box as HTMLInputElement | null)?.focus();
+            // The link box lives under "General", which may be closed: open it first.
+            window.dispatchEvent(new CustomEvent("ef-open-section", { detail: "General" }));
+            setTimeout(() => {
+              const box = document.getElementById("slug");
+              box?.scrollIntoView({ behavior: "smooth", block: "center" });
+              (box as HTMLInputElement | null)?.focus();
+            }, 50);
           }}
           className="mt-2 text-sm font-medium text-[#2a55d4] hover:underline"
         >

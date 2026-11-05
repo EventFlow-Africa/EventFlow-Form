@@ -60,11 +60,16 @@ export async function deleteForm(formId: string): Promise<void> {
  * Create a checkout session for a plan and return where to send the person to pay.
  * The plan only changes after your payment provider confirms payment (use a webhook).
  */
-export async function startUpgrade(_input: {
+export async function startUpgrade(input: {
   plan: string;
   billing: "monthly" | "yearly";
 }): Promise<{ checkoutUrl: string }> {
-  throw new Error(NOT_CONNECTED);
+  return request("/api/billing/checkout", "POST", input);
+}
+
+/** After paying, Paystack sends the person back with a reference. This confirms it right away. */
+export async function verifyPayment(reference: string): Promise<{ status: "paid" | "pending" | "failed" }> {
+  return request("/api/billing/verify", "POST", { reference });
 }
 
 /* ---------- team ---------- */
@@ -97,13 +102,13 @@ export async function removeDomain(domainId: string): Promise<void> {
  * Schedule a switch to a cheaper plan for the end of the current billing period.
  * Return the date it takes effect. Upgrades go through startUpgrade (checkout) instead.
  */
-export async function scheduleDowngrade(_planId: string): Promise<{ effectiveOn: string }> {
-  throw new Error(NOT_CONNECTED);
+export async function scheduleDowngrade(planId: string): Promise<{ effectiveOn: string }> {
+  return request("/api/billing/downgrade", "POST", { plan: planId });
 }
 
 /** Cancel a scheduled downgrade so the current plan continues. */
 export async function cancelScheduledChange(): Promise<void> {
-  throw new Error(NOT_CONNECTED);
+  await request("/api/billing/downgrade", "DELETE");
 }
 
 
