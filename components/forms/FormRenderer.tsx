@@ -13,6 +13,7 @@ import {
   FONTS,
   LOGO_SIZES,
   TEXT_FONTS,
+  googleFontsHref,
   HINTS,
   NAME_PARTS,
   OTHER_VALUE,
@@ -43,6 +44,8 @@ type Props = {
   branding?: boolean;
   /** Live mode: save the response. Return a redirectUrl to override where people go next. */
   onSubmit?: (answers: Answers, extra?: { website?: string }) => Promise<{ redirectUrl?: string } | void>;
+  /** The security check (Turnstile), shown beside the Submit button, or under it when there isn't room. */
+  securityCheck?: React.ReactNode;
 };
 
 /* Colours come from CSS variables, so a template design can restyle everything. The values after the comma are the standard look. */
@@ -263,11 +266,17 @@ function AddressField({ f, answers, errors, hints, setPart }: CompositeProps) {
 
 /* ---------- the form ---------- */
 
-export default function FormRenderer({ form, preview = false, branding = true, onSubmit }: Props) {
+export default function FormRenderer({ form, preview = false, branding = true, onSubmit, securityCheck }: Props) {
   // Design is free on every plan. `branding` only decides whether the small "Powered by EventFlow" footer can be hidden.
   const look = lookOf(form);
   const { dark, accent, onAccent } = look;
   const font = FONTS[form.font];
+  // Load the real font files so the form looks the same on every phone, not only where the font is installed.
+  const fontsHref = googleFontsHref([
+    ...(font.google ?? []),
+    TEXT_FONTS[form.style.labelFont]?.google,
+    TEXT_FONTS[form.style.inputFont]?.google,
+  ]);
   const showBrand = !branding || form.showLogo;
   const logo = isMediaUrl(form.logoUrl) ? form.logoUrl : "";
   const header = isMediaUrl(form.headerImageUrl) ? form.headerImageUrl : "";
@@ -280,6 +289,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [hints, setHints] = useState<Record<string, string>>({});
   const [done, setDone] = useState(false);
+  const [next, setNext] = useState(""); // where to send people when the form is embedded in another site
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -400,8 +410,19 @@ export default function FormRenderer({ form, preview = false, branding = true, o
       const result = await onSubmit?.(answers, { website });
       const target = result?.redirectUrl || redirectTarget(form, answers);
       if (target) {
-        window.location.assign(target);
-        return;
+        if (window.parent === window) {
+          window.location.assign(target);
+          return;
+        }
+        // Shown inside another website: WhatsApp and most sites refuse to open inside a frame (it shows
+        // "refused to connect"). So open a new tab, and keep a button on the thank-you screen in case
+        // the phone or browser blocks the new tab.
+        setNext(target);
+        try {
+          window.open(target, "_blank", "noopener,noreferrer");
+        } catch {
+          /* the button below still works */
+        }
       }
       setDone(true);
     } catch (err) {
@@ -417,6 +438,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
     setHints({});
     setDone(false);
     setNote("");
+    setNext("");
     setError("");
   };
 
@@ -597,6 +619,13 @@ const wrapperStyle: CustomCSSProperties = {
       className={`ef-form ${background || look.pageBg ? "rounded-2xl p-4 sm:p-8" : ""}`}
     >
       <style>{FORM_CSS}</style>
+      {fontsHref && (
+        <>
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+          <link rel="stylesheet" href={fontsHref} />
+        </>
+      )}
       <div
         className="overflow-hidden rounded-2xl shadow-xl shadow-black/5 ring-1 ring-black/5"
         style={{ backgroundColor: look.cardBg, color: look.ink }}
@@ -630,6 +659,17 @@ const wrapperStyle: CustomCSSProperties = {
               </h2>
               <p className={`mt-3 text-base ${MUTED}`}>{a.message}</p>
               {a.nextStep && <p className={`mt-4 text-base font-medium ${INK}`}>{a.nextStep}</p>}
+              {next && (
+                <a
+                  href={next}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ backgroundColor: accent, color: onAccent }}
+                  className="mt-6 inline-flex h-14 items-center rounded-xl px-8 text-base font-medium shadow-md transition hover:opacity-90"
+                >
+                  {/(^|\/\/)(wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)/i.test(next) ? "Continue to WhatsApp" : "Continue"}
+                </a>
+              )}
               {note && (
                 <p
                   className={`mx-auto mt-6 max-w-md rounded-lg px-4 py-3 text-sm ${
@@ -735,14 +775,17 @@ const wrapperStyle: CustomCSSProperties = {
                 </p>
               )}
 
-              <button
-                type="submit"
-                disabled={busy}
-                style={{ backgroundColor: accent, color: onAccent }}
-                className="mt-8 inline-flex h-14 items-center rounded-xl px-8 text-base font-medium shadow-md transition hover:opacity-90 disabled:opacity-60"
-              >
-                {busy ? "Sending…" : form.submitText || "Submit"}
-              </button>
+              <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
+                <button
+                  type="submit"
+                  disabled={busy}
+                  style={{ backgroundColor: accent, color: onAccent }}
+                  className="inline-flex h-14 items-center rounded-xl px-8 text-base font-medium shadow-md transition hover:opacity-90 disabled:opacity-60"
+                >
+                  {busy ? "Sending…" : form.submitText || "Submit"}
+                </button>
+                {securityCheck}
+              </div>
             </form>
           )}
 

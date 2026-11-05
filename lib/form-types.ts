@@ -253,21 +253,25 @@ export const THEMES: Record<ThemeId, { label: string; accent: string; onAccent: 
   black: { label: "Charcoal", accent: "#1c1c1c", onAccent: "#ffffff" },
 };
 
-export const FONTS: Record<FontId, { label: string; body: string; heading: string }> = {
+/** `google` is the Google Fonts name to load, so the font shows on every phone, not only on devices that have it installed. */
+export const FONTS: Record<FontId, { label: string; body: string; heading: string; google?: string[] }> = {
   clean: {
     label: "Clean and friendly",
-    body: "var(--font-inter), system-ui, sans-serif",
-    heading: "var(--font-inter), system-ui, sans-serif",
+    body: "var(--font-inter), Inter, system-ui, sans-serif",
+    heading: "var(--font-inter), Inter, system-ui, sans-serif",
+    google: ["Inter:wght@400;500;600;700"],
   },
   classic: {
     label: "Classic and elegant",
-    body: "Georgia, 'Times New Roman', serif",
-    heading: "Georgia, 'Times New Roman', serif",
+    body: "'Merriweather', Georgia, 'Times New Roman', serif",
+    heading: "'Merriweather', Georgia, 'Times New Roman', serif",
+    google: ["Merriweather:wght@400;700"],
   },
   bold: {
     label: "Bold and expressive",
-    body: "var(--font-inter), system-ui, sans-serif",
-    heading: "var(--font-dela-gothic-one), var(--font-inter), sans-serif",
+    body: "var(--font-inter), Inter, system-ui, sans-serif",
+    heading: "var(--font-dela-gothic-one), 'Dela Gothic One', var(--font-inter), sans-serif",
+    google: ["Inter:wght@400;500;600;700", "Dela+Gothic+One"],
   },
 };
 
@@ -283,14 +287,23 @@ export const INPUT_STYLES: Record<InputStyleId, { label: string; hint: string }>
   raised: { label: "Raised", hint: "Looks lifted off the page" },
 };
 
-/** Fonts for labels and inputs. All are already on every phone and computer, so nothing slows the form down. */
-export const TEXT_FONTS: Record<string, { label: string; family: string }> = {
-  sans: { label: "Clean sans-serif", family: "var(--font-inter), system-ui, sans-serif" },
-  serif: { label: "Classic serif", family: "Georgia, 'Times New Roman', serif" },
-  rounded: { label: "Friendly rounded", family: "'Trebuchet MS', 'Segoe UI', system-ui, sans-serif" },
-  mono: { label: "Typewriter", family: "'Courier New', ui-monospace, monospace" },
-  bold: { label: "Bold display", family: "var(--font-dela-gothic-one), var(--font-inter), sans-serif" },
+/**
+ * Fonts for labels and inputs. Each one is loaded from Google Fonts (`google`), so it looks the same on every
+ * phone and laptop. The names after it are only a backup if the download is blocked.
+ */
+export const TEXT_FONTS: Record<string, { label: string; family: string; google: string }> = {
+  sans: { label: "Clean sans-serif", family: "var(--font-inter), Inter, system-ui, sans-serif", google: "Inter:wght@400;500;600;700" },
+  serif: { label: "Classic serif", family: "'Merriweather', Georgia, 'Times New Roman', serif", google: "Merriweather:wght@400;700" },
+  rounded: { label: "Friendly rounded", family: "'Nunito', 'Trebuchet MS', system-ui, sans-serif", google: "Nunito:wght@400;600;700" },
+  mono: { label: "Typewriter", family: "'Space Mono', 'Courier New', ui-monospace, monospace", google: "Space+Mono:wght@400;700" },
+  bold: { label: "Bold display", family: "var(--font-dela-gothic-one), 'Dela Gothic One', var(--font-inter), sans-serif", google: "Dela+Gothic+One" },
 };
+
+/** The one Google Fonts address that loads every font a form uses. Null when none are needed. */
+export function googleFontsHref(families: (string | undefined)[]): string | null {
+  const unique = [...new Set(families.filter((f): f is string => !!f))];
+  return unique.length ? `https://fonts.googleapis.com/css2?${unique.map((f) => `family=${f}`).join("&")}&display=swap` : null;
+}
 
 export type LogoSize = "sm" | "md" | "lg";
 export const LOGO_SIZES: Record<LogoSize, { label: string; cls: string }> = {
