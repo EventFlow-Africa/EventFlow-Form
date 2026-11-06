@@ -5,16 +5,28 @@ import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import ConfirmDialog from "./ConfirmDialog";
 import { Card, PageHeader, PlanBadge, PLAN_LABEL, StatusBadge } from "./ui";
+import { FORMS_CEILING } from "@/lib/plans";
 import type { PlanId, UserDetail } from "./types";
 
 type Actions = {
-  changePlan: (planId: PlanId, reason: string) => Promise<void>;
+  changePlan: (planId: PlanId, reason: string, endsOn?: string) => Promise<void>;
   suspend: (reason: string) => Promise<void>;
   restore: (reason: string) => Promise<void>;
   signOutEverywhere: (reason: string) => Promise<void>;
 };
 
 type Dialog = "plan" | "suspend" | "restore" | "signout" | null;
+
+/** Today plus some months, as YYYY-MM-DD (the format a date box uses). */
+function inMonths(months: number): string {
+  const d = new Date();
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + months);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, last));
+  return d.toLocaleDateString("en-CA");
+}
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -28,6 +40,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export default function UserDetailView({ user, actions }: { user: UserDetail; actions: Actions }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [newPlan, setNewPlan] = useState<PlanId>(user.plan);
+  const [endsOn, setEndsOn] = useState("");
   const close = () => setDialog(null);
   const pct = Math.min(100, Math.round((user.usage.used / Math.max(1, user.usage.limit)) * 100));
   const member = user.workspace.kind === "member" ? user.workspace : null;
@@ -50,7 +63,16 @@ export default function UserDetailView({ user, actions }: { user: UserDetail; ac
                 <>Member of <Link href={`/admin/users/${member.ownerUid}`} className="text-[#2a55d4] hover:underline">{member.ownerEmail}</Link></>
               ) : "Owner"}
             </Row>
-            <Row label="Forms">{user.forms} of {user.formsLimit}</Row>
+            {user.plan !== "free" && (
+              <Row label="Plan ends">
+                {user.planEndsOn ? (
+                  user.planEnded ? <span className="text-[#dc2626]">Ended {user.planEndsOn}</span> : user.planEndsOn
+                ) : "No end date"}
+              </Row>
+            )}
+            <Row label="Forms">
+              {user.forms}{user.formsLimit >= FORMS_CEILING ? " · Unlimited" : ` of ${user.formsLimit}`}
+            </Row>
             <Row label="Joined">{user.joined}</Row>
             <Row label="Last sign-in">{user.lastSignIn}</Row>
           </dl>
@@ -74,7 +96,7 @@ export default function UserDetailView({ user, actions }: { user: UserDetail; ac
           {member ? (
             <Link href={`/admin/users/${member.ownerUid}`} className={btn}>Change plan on the owner's page</Link>
           ) : (
-            <button className={btn} onClick={() => { setNewPlan(user.plan); setDialog("plan"); }}>Change plan</button>
+            <button className={btn} onClick={() => { setNewPlan(user.plan); setEndsOn(""); setDialog("plan"); }}>Change plan</button>
           )}
           <button className={btn} onClick={() => setDialog("signout")}>Sign out everywhere</button>
           {user.suspended ? (
@@ -90,8 +112,8 @@ export default function UserDetailView({ user, actions }: { user: UserDetail; ac
       <ConfirmDialog
         open={dialog === "plan"} onClose={close} confirmLabel="Change plan"
         title="Change plan"
-        description="The new plan takes effect straight away in the customer app. For a temporary change, put the end date in the reason."
-        onConfirm={(reason) => actions.changePlan(newPlan, reason)}
+        description="The new plan takes effect straight away in the customer app. When the end date passes, they go back to Free."
+        onConfirm={(reason) => actions.changePlan(newPlan, reason, newPlan === "free" ? undefined : endsOn)}
       >
         <label htmlFor="new-plan" className="text-sm font-medium">New plan</label>
         <select
@@ -102,6 +124,24 @@ export default function UserDetailView({ user, actions }: { user: UserDetail; ac
             <option key={p} value={p}>{PLAN_LABEL[p]}</option>
           ))}
         </select>
+
+        {newPlan !== "free" && (
+          <div className="mt-4">
+            <label htmlFor="ends-on" className="text-sm font-medium">Plan ends on</label>
+            <input
+              id="ends-on" type="date" value={endsOn} min={inMonths(0)} onChange={(e) => setEndsOn(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-[#e3e8f0] bg-[#f6f8fc] px-3 py-2 text-sm"
+            />
+            <div className="mt-2 flex flex-wrap gap-2 text-xs">
+              <button type="button" className={btn + " !px-3 !py-1"} onClick={() => setEndsOn(inMonths(1))}>In 1 month</button>
+              <button type="button" className={btn + " !px-3 !py-1"} onClick={() => setEndsOn(inMonths(12))}>In 1 year</button>
+              <button type="button" className={btn + " !px-3 !py-1"} onClick={() => setEndsOn("")}>No end date</button>
+            </div>
+            <p className="mt-2 text-xs text-[#5b6478]">
+              {endsOn ? "The plan runs until the end of that day." : "With no end date the plan stays until you change it."}
+            </p>
+          </div>
+        )}
       </ConfirmDialog>
       <ConfirmDialog
         open={dialog === "suspend"} onClose={close} danger confirmWord="SUSPEND" confirmLabel="Suspend"

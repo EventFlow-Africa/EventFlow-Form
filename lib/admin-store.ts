@@ -32,18 +32,48 @@ async function loadUser(uid: string) {
  * The ONE place a workspace's plan is written. Admin screens call it now;
  * future payment code can call it too (and write its own audit entry).
  */
-export async function setWorkspacePlan(workspaceId: string, planId: PlanId): Promise<{ from: PlanId; to: PlanId }> {
+export async function setWorkspacePlan(
+  workspaceId: string,
+  planId: PlanId,
+  /** The last moment of the plan. null = never ends. Leave out to keep whatever end date is there. */
+  endsOn?: Date | null,
+): Promise<{ from: PlanId; to: PlanId }> {
   if (!isPlanId(planId)) throw new HttpError(400, "Unknown plan.");
   const snap = await loadUser(cleanUid(workspaceId));
   const from = planOf(snap.get("plan"));
-  await snap.ref.update({ plan: planId, planChangedAt: FieldValue.serverTimestamp() });
+  const update: Record<string, unknown> = { plan: planId, planChangedAt: FieldValue.serverTimestamp() };
+  if (planId === "free") {
+    // Free has no end date and nothing waiting to switch.
+    update.planExpiresAt = FieldValue.delete();
+    update.scheduledPlan = FieldValue.delete();
+    update.noticeStage = FieldValue.delete();
+  } else if (endsOn !== undefined) {
+    update.planExpiresAt = endsOn ? Timestamp.fromDate(endsOn) : FieldValue.delete();
+    update.scheduledPlan = FieldValue.delete();
+    update.noticeStage = FieldValue.delete();
+  }
+  await snap.ref.update(update);
   return { from, to: planId };
 }
 
-export async function changeUserPlan(admin: AdminContext, uid: unknown, planId: unknown, reasonRaw: unknown) {
+/** "2026-12-31" -> the last moment of that day in Lagos time. Empty = no end date. */
+function cleanEndDate(v: unknown): Date | null {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new HttpError(400, "Choose a valid end date.");
+  const d = new Date(`${v}T23:59:59+01:00`);
+  if (Number.isNaN(d.getTime())) throw new HttpError(400, "Choose a valid end date.");
+  if (d.getTime() < Date.now()) throw new HttpError(400, "The end date must be today or later.");
+  if (d.getTime() > Date.now() + 5 * 366 * 86_400_000) throw new HttpError(400, "That end date is too far away.");
+  return d;
+}
+
+export async function changeUserPlan(
+  admin: AdminContext, uid: unknown, planId: unknown, reasonRaw: unknown, endsOnRaw?: unknown,
+) {
   const id = cleanUid(uid);
   const reason = cleanReason(reasonRaw);
   if (!isPlanId(planId)) throw new HttpError(400, "Unknown plan.");
+  const endsOn = planId === "free" ? null : cleanEndDate(endsOnRaw);
 
   const snap = await loadUser(id);
   const wsId = snap.get("workspaceId");
@@ -51,15 +81,18 @@ export async function changeUserPlan(admin: AdminContext, uid: unknown, planId: 
     throw new HttpError(400, "This person is a member of another workspace. Change the plan on the owner's page.");
   }
 
-  const { from, to } = await setWorkspacePlan(id, planId);
+  const { from, to } = await setWorkspacePlan(id, planId, endsOn);
   const email = String(snap.get("email") ?? "");
+  const endsLabel = endsOn
+    ? endsOn.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" })
+    : "";
   await writeAudit(admin, {
     action: "plan.change",
     targetType: "user",
     targetId: id,
-    summary: `Changed plan ${from} → ${to} for ${email}`,
+    summary: `Changed plan ${from} → ${to} for ${email}${endsLabel ? ` until ${endsLabel}` : ""}`,
     reason,
-    meta: { from, to, targetEmail: email },
+    meta: { from, to, targetEmail: email, endsOn: endsLabel },
   });
   return { from, to };
 }

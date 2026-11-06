@@ -9,7 +9,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ uid:
   try {
     const { uid } = await params;
     const body = await readBody(request);
-    return NextResponse.json(await changeUserPlan(auth.admin, uid, body.planId, body.reason));
+    return NextResponse.json(await changeUserPlan(auth.admin, uid, body.planId, body.reason, body.endsOn));
   } catch (err) {
     return failure(err, "Couldn't change the plan. Please try again.");
   }

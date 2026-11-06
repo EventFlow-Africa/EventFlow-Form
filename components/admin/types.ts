@@ -8,7 +8,10 @@ export type OverviewData = {
   totalForms: number;
   publishedForms: number;
   responsesThisMonth: number;
+  /** What current paying customers add up to per month (a forecast). */
   estimatedRevenue: number;
+  /** Real money received through Paystack this month (naira). */
+  revenueThisMonth: number;
   aiMessagesToday: number;
   emailsSent7: number;
   emailsFailed7: number;
@@ -30,9 +33,13 @@ export type UserRow = {
 };
 
 export type UserDetail = UserRow & {
-    workspace: { kind: "owner" } | { kind: "member"; ownerEmail: string; ownerUid: string };
+  workspace: { kind: "owner" } | { kind: "member"; ownerEmail: string; ownerUid: string };
   usage: { used: number; limit: number };
   formsLimit: number;
+  /** The day a paid plan ends, or "" when it has no end date. */
+  planEndsOn: string;
+  /** True when the end date has passed. */
+  planEnded: boolean;
   lastSignIn: string;
 };
 
@@ -65,13 +72,44 @@ export type PlanChange = {
   targetEmail: string;
   from: PlanId;
   to: PlanId;
+  /** The end date that was set, or "" if there was none. */
+  endsOn: string;
   reason: string;
+};
+
+export type PaymentRow = {
+  reference: string;
+  email: string;
+  plan: PlanId;
+  billing: "monthly" | "yearly";
+  /** Naira actually charged (after any discount). */
+  amount: number;
+  discountPercent: number;
+  status: string;
+  date: string;
+};
+
+export type SubscriberRow = {
+  uid: string;
+  name: string;
+  email: string;
+  plan: PlanId;
+  billing: "monthly" | "yearly" | "";
+  /** "" means the plan has no end date. */
+  endsOn: string;
+  ended: boolean;
+  scheduledTo: PlanId | null;
 };
 
 export type PlansData = {
   /** Monthly prices in naira. Later: read from lib/plans.ts so there is one source of truth. */
   prices: Record<PlanId, number>;
   usersByPlan: Record<PlanId, number>;
+  revenueThisMonth: number;
+  paymentsThisMonth: number;
+  revenueAllTime: number;
+  payments: PaymentRow[];
+  subscribers: SubscriberRow[];
   changes: PlanChange[];
 };
 

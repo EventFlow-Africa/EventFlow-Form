@@ -29,10 +29,10 @@ export default function OverviewView({ data }: { data: OverviewData }) {
         <StatCard icon={Users} label="New users" value={`${data.newUsers7} / ${data.newUsers30}`} hint="Last 7 / 30 days" />
         <StatCard icon={FileText} label="Forms" value={data.totalForms.toLocaleString()} hint={`${data.publishedForms.toLocaleString()} published`} />
         <StatCard icon={MessageSquare} label="Responses this month" value={data.responsesThisMonth.toLocaleString()} />
-        <StatCard icon={Wallet} label="Estimated monthly revenue" value={naira(data.estimatedRevenue)} hint="Estimated, from plan labels, not payments" />
+        <StatCard icon={Wallet} label="Revenue this month" value={naira(data.revenueThisMonth)} hint="Money received through Paystack" />
+        <StatCard icon={Wallet} label="Monthly forecast" value={naira(data.estimatedRevenue)} hint="What current paying customers add up to" />
         <StatCard icon={MessageSquare} label="AI messages today" value={data.aiMessagesToday.toLocaleString()} />
-        <StatCard icon={Mail} label="Emails (7 days)" value={`${data.emailsSent7} sent`} hint={`${data.emailsFailed7} failed`} />
-        <StatCard icon={Mail} label="Queued emails" value={data.emailsQueued} />
+        <StatCard icon={Mail} label="Emails (7 days)" value={`${data.emailsSent7} sent`} hint={`${data.emailsFailed7} failed · ${data.emailsQueued} queued`} />
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">

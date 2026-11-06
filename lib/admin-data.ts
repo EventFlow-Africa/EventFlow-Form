@@ -7,7 +7,7 @@ import type { AdminContext } from "./admin";
 import { getPlatformSettings } from "./platform-settings";
 import type {
   AdminRow, AdminsData, AuditPageData, AuditRow, EmailLogRow, FormRow, FormsPageData, InviteRow,
-  OverviewData, PlanChange, PlansData, SystemData, UserDetail, UserRow, UsersPage, SettingsData
+  OverviewData, PaymentRow, PlanChange, PlansData, SubscriberRow, SystemData, UserDetail, UserRow, UsersPage, SettingsData
 } from "@/components/admin/types";
 const TZ = "Africa/Lagos"; // how dates are shown to admins
 const DAY = 86_400_000;
@@ -46,6 +46,44 @@ async function emailsFor(uids: string[]): Promise<Map<string, string>> {
   return map;
 }
 
+/* ---------- money and plans that have ended ---------- */
+
+/** Start of this month in Lagos time, as a Date. */
+function lagosMonthStart(): Date {
+  const ym = new Date().toLocaleDateString("en-CA", { timeZone: TZ }).slice(0, 7); // YYYY-MM
+  return new Date(`${ym}-01T00:00:00+01:00`);
+}
+
+/** Real money received through Paystack (naira). Only payments that were confirmed as paid. */
+async function getRevenue() {
+  const snap = await adminDb.collection("payments").where("status", "==", "paid").select("amountKobo", "paidAt").get();
+  const start = lagosMonthStart().getTime();
+  let all = 0, month = 0, monthCount = 0;
+  for (const d of snap.docs) {
+    const naira = (Number(d.get("amountKobo")) || 0) / 100;
+    all += naira;
+    const paid = toDate(d.get("paidAt"));
+    if (paid && paid.getTime() >= start) { month += naira; monthCount += 1; }
+  }
+  return { month: Math.round(month), monthCount, all: Math.round(all) };
+}
+
+/** Paid plans whose end date has passed but that the daily job has not moved to Free yet. */
+async function endedByPlan(): Promise<Record<PlanId, number>> {
+  const out: Record<PlanId, number> = { free: 0, builder: 0, creator: 0, influencer: 0 };
+  const snap = await adminDb
+    .collection("users")
+    .where("planExpiresAt", "<", Timestamp.now())
+    .select("plan")
+    .limit(5000)
+    .get();
+  for (const d of snap.docs) {
+    const p = planOf(d.get("plan"));
+    if (p !== "free") out[p] += 1;
+  }
+  return out;
+}
+
 /* ---------- overview ---------- */
 
 export async function getOverview(): Promise<OverviewData> {
@@ -64,6 +102,7 @@ export async function getOverview(): Promise<OverviewData> {
     totalUsers, new7, new30, builder, creator, influencer,
     totalForms, publishedForms, queued, sent7, failed7, suspended,
     usageSnap, aiSnap, signupSnap, latestSignupSnap, latestFormSnap,
+    revenue, ended,
   ] = await Promise.all([
     count(users),
     count(users.where("createdAt", ">=", t7)),
@@ -82,14 +121,21 @@ export async function getOverview(): Promise<OverviewData> {
     users.where("createdAt", ">=", t30).select("createdAt").limit(5000).get(),
     users.orderBy("createdAt", "desc").limit(10).get(),
     forms.where("status", "==", "published").orderBy("publishedAt", "desc").limit(10).get(),
+    getRevenue(),
+    endedByPlan(),
   ]);
 
+  // People whose paid plan has ended count as Free, the same as in the customer app.
+  const activeBuilder = Math.max(0, builder - ended.builder);
+  const activeCreator = Math.max(0, creator - ended.creator);
+  const activeInfluencer = Math.max(0, influencer - ended.influencer);
   const workspacesByPlan: Record<PlanId, number> = {
-    free: Math.max(0, totalUsers - builder - creator - influencer),
-    builder, creator, influencer,
+    free: Math.max(0, totalUsers - activeBuilder - activeCreator - activeInfluencer),
+    builder: activeBuilder, creator: activeCreator, influencer: activeInfluencer,
   };
+  // What the current paying customers add up to per month (a forecast, not money received).
   const estimatedRevenue =
-    builder * PLAN_PRICES.builder + creator * PLAN_PRICES.creator + influencer * PLAN_PRICES.influencer;
+    activeBuilder * PLAN_PRICES.builder + activeCreator * PLAN_PRICES.creator + activeInfluencer * PLAN_PRICES.influencer;
 
   // Doc ids look like {workspaceId}_{YYYY-MM} and {uid}_{YYYY-MM-DD}; filter by the suffix.
   let responsesThisMonth = 0;
@@ -114,6 +160,7 @@ export async function getOverview(): Promise<OverviewData> {
   return {
     totalUsers, newUsers7: new7, newUsers30: new30, workspacesByPlan,
     totalForms, publishedForms, responsesThisMonth, estimatedRevenue, aiMessagesToday,
+    revenueThisMonth: revenue.month,
     emailsSent7: sent7, emailsFailed7: failed7, emailsQueued: queued,
     signupsPerDay: [...buckets.values()],
     latestSignups: latestSignupSnap.docs.map((d) => ({
@@ -246,6 +293,7 @@ export async function getUserDetail(uid: string): Promise<UserDetail | null> {
 
   const plan = planOf(ownerSnap.get("plan"));
   const limits = PLAN_LIMITS[plan];
+  const endsAt = toDate(ownerSnap.get("planExpiresAt"));
   const lastSignIn = authUser?.metadata.lastSignInTime ? new Date(authUser.metadata.lastSignInTime) : null;
 
   return {
@@ -259,6 +307,8 @@ export async function getUserDetail(uid: string): Promise<UserDetail | null> {
     workspace: isMember
       ? { kind: "member", ownerEmail: String(ownerSnap.get("email") ?? "another workspace"), ownerUid: wsId }
       : { kind: "owner" },
+    planEndsOn: plan !== "free" && endsAt ? fmtDate(endsAt) : "",
+    planEnded: plan !== "free" && !!endsAt && endsAt.getTime() < Date.now(),
     usage: { used: Number(usageSnap.get("submissions") ?? 0), limit: limits.submissions },
     formsLimit: limits.forms,
     lastSignIn: lastSignIn ? fmtDateTime(lastSignIn) : "Never",
@@ -465,13 +515,38 @@ export async function listForms(f: { q: string; status: string; cursor: string }
 export async function getPlansData(): Promise<PlansData> {
   await connection();
   const users = adminDb.collection("users");
-  const [total, builder, creator, influencer, changeSnap] = await Promise.all([
+  const [total, paidSnap, changeSnap, paySnap, revenue] = await Promise.all([
     count(users),
-    count(users.where("plan", "==", "builder")),
-    count(users.where("plan", "==", "creator")),
-    count(users.where("plan", "==", "influencer")),
+    users.where("plan", "!=", "free").limit(1000).get(),
     adminDb.collection("admin_audit").where("action", "==", "plan.change").orderBy("at", "desc").limit(50).get(),
+    adminDb.collection("payments").orderBy("createdAt", "desc").limit(50).get(),
+    getRevenue(),
   ]);
+
+  const now = Date.now();
+  const usersByPlan: Record<PlanId, number> = { free: 0, builder: 0, creator: 0, influencer: 0 };
+  const subscribers: (SubscriberRow & { _sort: number })[] = [];
+  for (const d of paidSnap.docs) {
+    const plan = planOf(d.get("plan"));
+    if (plan === "free") continue;
+    const ends = toDate(d.get("planExpiresAt"));
+    const ended = !!ends && ends.getTime() < now;
+    if (!ended) usersByPlan[plan] += 1;
+    const scheduled = d.get("scheduledPlan") as { planId?: unknown } | undefined;
+    subscribers.push({
+      uid: d.id,
+      name: String(d.get("name") ?? ""),
+      email: String(d.get("email") ?? ""),
+      plan,
+      billing: d.get("billing") === "yearly" ? "yearly" : d.get("billing") === "monthly" ? "monthly" : "",
+      endsOn: ends ? fmtDate(ends) : "",
+      ended,
+      scheduledTo: scheduled?.planId ? planOf(scheduled.planId) : null,
+      _sort: ends ? ends.getTime() : Number.MAX_SAFE_INTEGER,
+    });
+  }
+  usersByPlan.free = Math.max(0, total - usersByPlan.builder - usersByPlan.creator - usersByPlan.influencer);
+  subscribers.sort((a, b) => a._sort - b._sort);
 
   const changes: PlanChange[] = changeSnap.docs.map((d) => ({
     id: d.id,
@@ -480,12 +555,29 @@ export async function getPlansData(): Promise<PlansData> {
     targetEmail: String(d.get("meta.targetEmail") ?? ""),
     from: planOf(d.get("meta.from")),
     to: planOf(d.get("meta.to")),
+    endsOn: String(d.get("meta.endsOn") ?? ""),
     reason: String(d.get("reason") ?? ""),
+  }));
+
+  const payments: PaymentRow[] = paySnap.docs.map((d) => ({
+    reference: d.id,
+    email: String(d.get("email") ?? ""),
+    plan: planOf(d.get("planId")),
+    billing: d.get("billing") === "yearly" ? "yearly" : "monthly",
+    amount: Math.round((Number(d.get("amountKobo")) || 0) / 100),
+    discountPercent: Number(d.get("discountPercent")) || 0,
+    status: String(d.get("status") ?? "pending"),
+    date: fmtDate(d.get("paidAt") ?? d.get("createdAt")),
   }));
 
   return {
     prices: PLAN_PRICES,
-    usersByPlan: { free: Math.max(0, total - builder - creator - influencer), builder, creator, influencer },
+    usersByPlan,
+    revenueThisMonth: revenue.month,
+    paymentsThisMonth: revenue.monthCount,
+    revenueAllTime: revenue.all,
+    payments,
+    subscribers: subscribers.map(({ _sort, ...row }) => row),
     changes,
   };
 }
