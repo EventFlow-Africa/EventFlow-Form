@@ -799,7 +799,7 @@ const wrapperStyle: CustomCSSProperties = {
                 className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm transition hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 ${MUTED}`}
               >
                 <span>Powered by</span>
-                <Logo tone={dark ? "light" : "dark"} href={null} size="md" />
+                <Logo tone={dark ? "light" : "dark"} href={null} heightClass={dark ? "h-14" : "h-12"} />
               </a>
             </div>
           )}
