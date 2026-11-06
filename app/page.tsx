@@ -84,7 +84,7 @@ const FAQS = [
     a: "Absolutely! Customize your forms to match your brand, from colours, fonts and layouts to logos, images and overall appearance. Give every form a look and feel that's uniquely yours.",
   },
   {
-    q: "Can i use AI to generate forms on the free plan?",
+    q: "Can I use AI to generate forms on the free plan?",
     a: "Yes! Our AI form builder is available on the free plan, with unlimited AI generation credits. Simply describe the form you need, chat with your AI form builder, and watch it come to life. No complicated setup. No starting from scratch.",
   },
 ];
