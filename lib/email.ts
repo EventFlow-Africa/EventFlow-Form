@@ -27,7 +27,8 @@ function fromHeader(base: string, name?: string) {
 }
 
 export async function sendEmail(input: {
-  to: string;
+  /** One address, or several (they all get the same email in one go). */
+  to: string | string[];
   subject: string;
   text: string;
   html: string;
@@ -45,8 +46,9 @@ export async function sendEmail(input: {
   // While developing, EMAIL_DEV_TO sends EVERY email to one address (yours) so real people are never emailed.
   // It is ignored in production.
   const devTo = process.env.NODE_ENV !== "production" ? process.env.EMAIL_DEV_TO?.trim() : "";
-  const to = devTo || input.to;
-  const subject = devTo ? `[to: ${input.to}] ${input.subject}` : input.subject;
+  const list = Array.isArray(input.to) ? input.to : [input.to];
+  const to = devTo ? [devTo] : list;
+  const subject = devTo ? `[to: ${list.join(", ")}] ${input.subject}` : input.subject;
 
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -58,7 +60,7 @@ export async function sendEmail(input: {
     },
     body: JSON.stringify({
       from: fromHeader(from, input.fromName),
-      to: [to],
+      to,
       subject,
       html: input.html,
       text: input.text,

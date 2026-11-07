@@ -143,17 +143,20 @@ export async function enqueueOwnerNotification(input: { workspaceId: string; for
     .join("\n")
     .slice(0, 9000);
 
-  // No Reply-To: a reply goes to the sending address (our own mailbox), not to a stranger's typed-in address.
-  const replyTo = "";
+  // Replies go to our own support mailbox (never to a stranger's typed-in address).
+  const replyTo = process.env.SUPPORT_EMAIL?.trim() || "hello@eventflowafrica.com";
 
-  const batch = adminDb.batch();
-  for (const to of n.emails.slice(0, 5)) {
-    batch.set(queue.doc(), {
+  // ONE email addressed to everyone the owner listed, so no one can be skipped.
+  const recipients = [...new Set(n.emails.map((e) => e.trim().toLowerCase()).filter(Boolean))].slice(0, 5);
+  if (!recipients.length) return;
+  {
+    await queue.doc().set({
       workspaceId,
       formId: form.id,
       formTitle: title,
       responseId,
-      to,
+      to: recipients.join(", "),
+      recipients,
       subject: `New response: ${title}`.slice(0, 200),
       body,
       replyTo,
@@ -164,7 +167,6 @@ export async function enqueueOwnerNotification(input: { workspaceId: string; for
       createdAt: FieldValue.serverTimestamp(),
     });
   }
-  await batch.commit();
 }
 
 /* ---------- sending ---------- */
@@ -288,7 +290,7 @@ export async function processDueEmails(limit = 20) {
 
     try {
       await sendEmail({
-        to: job.to,
+        to: notice && Array.isArray(job.recipients) && job.recipients.length ? (job.recipients as string[]) : job.to,
         subject,
         text,
         html,
