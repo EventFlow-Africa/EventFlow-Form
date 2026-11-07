@@ -7,7 +7,7 @@ export type FieldType =
   | "text" | "textarea" | "email" | "tel" | "number" | "url"
   | "name" | "address"
   | "single" | "multiple" | "dropdown" | "yesno"
-  | "date" | "heading";
+  | "date" | "file" | "heading";
 
 export type NamePart = "first" | "middle" | "last";
 export type AddressPart = "street" | "city" | "state" | "lga" | "postal" | "country";
@@ -165,6 +165,22 @@ export type FormResponse = {
   answers: Answers;
 };
 
+/* ---------- file uploads ---------- */
+
+/** The biggest file one person can upload to one question. */
+export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+/** Allowed file types. "image" files go to Cloudinary as pictures (PDFs included); the rest as plain files. */
+export const FILE_TYPES: Record<string, "image" | "raw"> = {
+  jpg: "image", jpeg: "image", png: "image", webp: "image", gif: "image", pdf: "image",
+  doc: "raw", docx: "raw", xls: "raw", xlsx: "raw", ppt: "raw", pptx: "raw", txt: "raw", csv: "raw",
+};
+export const FILE_ACCEPT = Object.keys(FILE_TYPES).map((e) => `.${e}`).join(",");
+export const FILE_HELP = "PDF, picture, Word, Excel, PowerPoint, text or CSV · up to 5 MB";
+export const fileExt = (name: string) => (name.split(".").pop() ?? "").toLowerCase();
+/** An answer to a file question is the web address of the stored file. */
+export const isFileUrl = (v: string) => /^https:\/\/res\.cloudinary\.com\/[^\s]{5,500}$/.test(v);
+
 /* ---------- field types ---------- */
 
 export const TYPE_LABEL: Record<FieldType, string> = {
@@ -181,6 +197,7 @@ export const TYPE_LABEL: Record<FieldType, string> = {
   dropdown: "Dropdown",
   yesno: "Yes / No",
   date: "Date",
+  file: "File upload",
   heading: "Section heading",
 };
 
@@ -198,6 +215,7 @@ const DEFAULT_LABEL: Record<FieldType, string> = {
   dropdown: "Choose an option",
   yesno: "Yes or no?",
   date: "Date",
+  file: "Upload a file",
   heading: "Section heading",
 };
 
@@ -205,12 +223,12 @@ export const FIELD_GROUPS: { title: string; types: FieldType[] }[] = [
   { title: "Basic", types: ["text", "textarea", "email", "tel", "number", "url"] },
   { title: "Contact", types: ["name", "address"] },
   { title: "Choice", types: ["single", "multiple", "dropdown", "yesno"] },
-  { title: "Other", types: ["date", "heading"] },
+  { title: "Other", types: ["date", "file", "heading"] },
 ];
 
 /** A question can be switched to another type in the same group. */
 const SAME_KIND: FieldType[][] = [
-  ["text", "textarea", "email", "tel", "number", "url", "name", "address"],
+  ["text", "textarea", "email", "tel", "number", "url", "name", "address", "file"],
   ["single", "multiple", "dropdown", "yesno"],
   ["date"],
   ["heading"],
@@ -593,7 +611,7 @@ export function estimateMinutes(fields: FormField[]): number {
   const words = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0);
   const BASE: Partial<Record<FieldType, number>> = {
     text: 8, email: 8, tel: 8, url: 10, number: 6, date: 8, yesno: 4, single: 6, dropdown: 8, multiple: 10,
-    name: 12, address: 30, textarea: 40,
+    name: 12, address: 30, textarea: 40, file: 20,
   };
   let seconds = 0;
   for (const f of fields) {
@@ -703,6 +721,8 @@ export function validateAnswers(fields: FormField[], answers: Answers) {
       if (!/^\+?[\d\s().-]+$/.test(s) || digits < 7 || digits > 15) errors[f.id] = "Enter a valid phone number (7 to 15 digits).";
     } else if (f.type === "date") {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) errors[f.id] = "Choose a valid date.";
+    } else if (f.type === "file") {
+      if (!isFileUrl(s)) errors[f.id] = "Please upload your file again.";
     } else if (f.type === "single" || f.type === "dropdown" || f.type === "yesno") {
       if (s === OTHER_VALUE && acceptsOther(f)) {
         if (!str(answers[otherKey(f.id)])) errors[f.id] = `Type your answer for "${otherLabelOf(f)}".`;

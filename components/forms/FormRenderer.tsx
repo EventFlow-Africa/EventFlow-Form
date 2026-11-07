@@ -5,13 +5,17 @@
 */
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Upload } from "lucide-react";
 import Logo from "@/components/Logo";
 import { FORM_CSS, lookOf } from "@/lib/form-style";
 import {
   ADDRESS_PARTS,
+  FILE_ACCEPT,
+  FILE_HELP,
+  FILE_TYPES,
   FONTS,
   LOGO_SIZES,
+  MAX_FILE_BYTES,
   TEXT_FONTS,
   googleFontsHref,
   HINTS,
@@ -20,6 +24,7 @@ import {
   THEMES,
   acceptsOther,
   estimateMinutes,
+  fileExt,
   filterInput,
   filterNamePart,
   filterPostal,
@@ -333,6 +338,10 @@ export default function FormRenderer({ form, preview = false, branding = true, o
     go(current + 1);
   };
 
+  // Files people are uploading to "File upload" questions.
+  const [files, setFiles] = useState<Record<string, { name: string; progress: number; busy: boolean }>>({});
+  const uploading = Object.values(files).some((x) => x.busy);
+
   const clearError = (...keys: string[]) =>
     setErrors((e) => {
       if (!keys.some((k) => e[k])) return e;
@@ -481,7 +490,66 @@ export default function FormRenderer({ form, preview = false, branding = true, o
     }
   };
 
+  const uploadApi = async (path: "sign" | "confirm", body: unknown) => {
+    const res = await fetch(`/api/public/forms/${encodeURIComponent(form.slug)}/uploads/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error ?? "Couldn't upload the file. Please try again.");
+    return data;
+  };
+
+  /** Sends one file straight to our file storage, then records it as this question's answer. */
+  const uploadFile = async (f: FormField, file: File) => {
+    clearError(f.id);
+    const drop = () =>
+      setFiles((m) => {
+        const { [f.id]: _gone, ...rest } = m;
+        return rest;
+      });
+    const fail = (message: string) => {
+      drop();
+      setErrors((e) => ({ ...e, [f.id]: message }));
+    };
+    if (preview) return fail("Uploading is switched off in the preview. It works on the live form.");
+    if (file.size > MAX_FILE_BYTES) return fail("That file is over 5 MB. Choose a smaller one.");
+    if (!FILE_TYPES[fileExt(file.name)]) return fail(`That type of file isn't allowed. ${FILE_HELP}`);
+
+    setFiles((m) => ({ ...m, [f.id]: { name: file.name, progress: 0, busy: true } }));
+    try {
+      const ticket = await uploadApi("sign", { fieldId: f.id, name: file.name, size: file.size });
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", ticket.uploadUrl);
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) {
+            const progress = Math.round((e.loaded / e.total) * 100);
+            setFiles((m) => ({ ...m, [f.id]: { name: file.name, progress, busy: true } }));
+          }
+        };
+        xhr.onload = () =>
+          xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("The file couldn't be uploaded. Please try again."));
+        xhr.onerror = () => reject(new Error("The upload was interrupted. Check your connection and try again."));
+        const data = new FormData();
+        data.append("file", file);
+        data.append("api_key", ticket.apiKey);
+        data.append("timestamp", String(ticket.timestamp));
+        data.append("public_id", ticket.publicId);
+        data.append("signature", ticket.signature);
+        xhr.send(data);
+      });
+      const done = await uploadApi("confirm", { uploadId: ticket.uploadId });
+      set(f.id, done.url);
+      setFiles((m) => ({ ...m, [f.id]: { name: file.name, progress: 100, busy: false } }));
+    } catch (err) {
+      fail(err instanceof Error ? err.message : "Couldn't upload the file. Please try again.");
+    }
+  };
+
   const reset = () => {
+    setFiles({});
     setAnswers({});
     setErrors({});
     setHints({});
@@ -596,6 +664,64 @@ export default function FormRenderer({ form, preview = false, branding = true, o
                 {picked.includes(OTHER_VALUE) && otherBox(f)}
               </>
             )}
+          </div>
+        );
+      }
+      case "file": {
+        const st = files[f.id];
+        return (
+          <div>
+            <input
+              id={id}
+              type="file"
+              accept={FILE_ACCEPT}
+              className="peer sr-only"
+              disabled={st?.busy}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void uploadFile(f, file);
+              }}
+              {...aria}
+            />
+            {st?.busy ? (
+              <div role="status" className={`${inputCls} flex h-auto flex-col justify-center gap-2 py-3`}>
+                <p className="truncate text-sm">
+                  Uploading {st.name}… {st.progress}%
+                </p>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/10">
+                  <div className="h-full rounded-full transition-all" style={{ width: `${st.progress}%`, backgroundColor: accent }} />
+                </div>
+              </div>
+            ) : text ? (
+              <div className={`${inputCls} flex items-center justify-between gap-3`}>
+                <span className="inline-flex min-w-0 items-center gap-2 text-sm">
+                  <CheckCircle2 className="size-4 shrink-0" style={{ color: accent }} aria-hidden />
+                  <span className="truncate">{st?.name || "File uploaded"}</span>
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 text-sm font-medium underline"
+                  onClick={() => {
+                    set(f.id, "");
+                    setFiles((m) => {
+                      const { [f.id]: _gone, ...rest } = m;
+                      return rest;
+                    });
+                  }}
+                >
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <label
+                htmlFor={id}
+                className={`${inputCls} flex cursor-pointer items-center gap-2 text-[color:var(--ef-placeholder,#6b7280)] peer-focus-visible:ring-2`}
+              >
+                <Upload className="size-4 shrink-0" aria-hidden /> Choose a file
+              </label>
+            )}
+            <p className={`mt-1.5 text-xs ${HINT}`}>{FILE_HELP}</p>
           </div>
         );
       }
@@ -868,8 +994,9 @@ const wrapperStyle: CustomCSSProperties = {
                   <button
                     type="button"
                     onClick={goNext}
+                    disabled={uploading}
                     style={{ backgroundColor: accent, color: onAccent }}
-                    className="inline-flex h-14 items-center gap-2 rounded-xl px-8 text-base font-medium shadow-md transition hover:opacity-90"
+                    className="inline-flex h-14 items-center gap-2 rounded-xl px-8 text-base font-medium shadow-md transition hover:opacity-90 disabled:opacity-60"
                   >
                     Next <ArrowRight className="size-4" aria-hidden />
                   </button>
@@ -877,11 +1004,11 @@ const wrapperStyle: CustomCSSProperties = {
                   <>
                     <button
                       type="submit"
-                      disabled={busy}
+                      disabled={busy || uploading}
                       style={{ backgroundColor: accent, color: onAccent }}
                       className="inline-flex h-14 items-center rounded-xl px-8 text-base font-medium shadow-md transition hover:opacity-90 disabled:opacity-60"
                     >
-                      {busy ? "Sending…" : form.submitText || "Submit"}
+                      {busy ? "Sending…" : uploading ? "Uploading file…" : form.submitText || "Submit"}
                     </button>
                     {securityCheck}
                   </>

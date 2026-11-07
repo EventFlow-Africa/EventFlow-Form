@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runBillingMaintenance } from "@/lib/billing-store";
+import { purgeStaleUploads } from "@/lib/uploads";
 
 /** Runs once a day (see vercel.json). Sends "plan ending" emails and moves ended plans to Free. */
 export async function GET(request: Request) {
@@ -9,7 +10,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Not allowed." }, { status: 401 });
   }
   try {
-    return NextResponse.json(await runBillingMaintenance());
+    const billing = await runBillingMaintenance();
+    // Also tidy up files that were uploaded but never sent with a response.
+    const uploads = await purgeStaleUploads().catch((err) => {
+      console.error("[cron uploads]", err);
+      return null;
+    });
+    return NextResponse.json({ billing, uploads });
   } catch (err) {
     console.error("[cron billing]", err);
     return NextResponse.json({ error: "Failed." }, { status: 500 });

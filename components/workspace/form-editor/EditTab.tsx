@@ -148,6 +148,12 @@ function FieldPanel({
         onChange={(e) => onChange({ description: e.target.value })}
       />
             {isComposite(field.type) && <PartsPicker field={field} onChange={onChange} />}
+      {field.type === "file" && (
+        <p className="rounded-lg bg-[#eaf0fd] px-3 py-2 text-sm text-[#14246b]">
+          People can upload one file, up to 5 MB. PDF, pictures, Word, Excel, PowerPoint, text and CSV are allowed. Files count towards
+          your plan&apos;s storage.
+        </p>
+      )}
       {takesPlaceholder(field.type) && (
         <TextInput
           label="Placeholder"

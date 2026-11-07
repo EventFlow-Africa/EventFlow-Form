@@ -177,6 +177,7 @@ export async function duplicateOwnedForm(uid: string, id: string): Promise<FormL
 export async function deleteOwnedForm(uid: string, id: string): Promise<boolean> {
   const snap = await getOwnedForm(uid, id);
   if (!snap) return false;
+  await (await import("./uploads")).deleteFormUploads(snap.id).catch((err) => console.error("[uploads] couldn't delete files:", err));
   await adminDb.recursiveDelete(snap.ref);
   await adminDb.collection("automations").doc(`${uid}_${id}`).delete().catch(() => {}); // its email sequence
   return true;
@@ -232,6 +233,7 @@ export async function setFormSlug(uid: string, id: string, slug: string) {
 export async function deleteOwnedResponses(uid: string, id: string) {
   const snap = await getOwnedForm(uid, id);
   if (!snap) throw new HttpError(404, "That form wasn't found.");
+  await (await import("./uploads")).deleteFormUploads(snap.id).catch((err) => console.error("[uploads] couldn't delete files:", err));
   await adminDb.recursiveDelete(snap.ref.collection("responses"));
   await adminDb.recursiveDelete(snap.ref.collection("submitters")); // so people can respond again after a reset
   await snap.ref.update({ responseCount: 0 });
@@ -319,6 +321,9 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
   if (!geoAnswersValid(form.fields, answers)) {
     throw new HttpError(400, "Please check your answers and try again.");
   }
+  // Uploaded files must be ones this form's own upload step accepted.
+  const uploads = await import("./uploads");
+  const fileIds = await uploads.verifyAnswerFiles(snap.id, form.fields, answers);
 
   // The owner's monthly submission allowance.
   const ownerId = String(snap.get("ownerId") ?? "");
@@ -358,6 +363,8 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
     tx.set(usageRef, { ownerId, month, submissions: FieldValue.increment(1) }, { merge: true });
     tx.set(dailyRef, { ownerId, day, submissions: FieldValue.increment(1) }, { merge: true });
   });
+  // The files now belong to a response, so the clean-up job leaves them alone.
+  await uploads.markUploadsUsed(fileIds).catch((err) => console.error("[uploads] couldn't mark files used:", err));
     // Emails (confirmation and follow-ups). A problem here never fails the person's submission.
   try {
     const { enqueueEmailsForResponse, enqueueOwnerNotification, processDueEmails } = await import("./email-queue");

@@ -1,6 +1,6 @@
 import {
   AlignLeft, AtSign, Calendar, CheckSquare, CircleDot, Hash, Heading, Link2, List, MapPin, Phone,
-  ToggleLeft, Type, User, type LucideIcon,
+  ToggleLeft, Type, Paperclip, User, type LucideIcon,
 } from "lucide-react";
 import type { FieldType } from "@/lib/form-types";
 
@@ -18,5 +18,6 @@ export const ICONS: Record<FieldType, LucideIcon> = {
   dropdown: List,
   yesno: ToggleLeft,
   date: Calendar,
+  file: Paperclip,
   heading: Heading,
 };
