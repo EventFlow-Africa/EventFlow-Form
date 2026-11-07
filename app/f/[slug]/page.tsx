@@ -28,8 +28,8 @@ async function loadShareMeta(slug: string) {
   return {
     title: text(d.get("shareTitle"), 70) || text(d.get("title"), 70) || "Form",
     description: text(d.get("shareDescription"), 160) || text(d.get("description"), 160),
-    // The owner's own share picture first, then the header image, then the logo.
-    image: pick(d.get("shareImageUrl"), d.get("headerImageUrl"), d.get("logoUrl")),
+    // The form's header image, or its logo when there is no header image.
+    image: pick(d.get("headerImageUrl"), d.get("logoUrl")),
   };
 }
 

@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Code2, Copy, Download, ImagePlus, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronDown, Code2, Copy, Download, Trash2 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { exportFormResponses } from "@/lib/csv";
 import { notifyError, toast } from "@/lib/toast";
 import { type Availability, type FormDoc, type FormResponse } from "@/lib/form-types";
 import type { Capabilities } from "@/lib/plans";
-import { prepareMedia } from "@/lib/image-resize";
-import { deleteAllResponses, removeFormMedia, updateFormSlug, uploadFormMedia } from "@/lib/workspace-client";
+import { deleteAllResponses, updateFormSlug } from "@/lib/workspace-client";
 import AfterSubmitFields from "./AfterSubmitFields";
 import { SelectBox, Switch, TextArea, TextInput, UpgradeNote, buttonOutline, buttonPrimary } from "./controls";
 import ShareLinkCard from "./ShareLinkCard";
@@ -105,11 +104,9 @@ export default function SettingsTab({
     return () => window.removeEventListener("ef-open-section", onOpen);
   }, []);
   // Link preview: what shows when the link is shared in chat apps.
-  const shareFile = useRef<HTMLInputElement>(null);
-  const [shareBusy, setShareBusy] = useState(false);
-  const setShare = (patch: Partial<Pick<FormDoc, "shareTitle" | "shareDescription" | "shareImageUrl">>) =>
-    update((f) => ({ ...f, ...patch }));
-  const previewImage = form.shareImageUrl || form.headerImageUrl || form.logoUrl;
+  const setShare = (patch: Partial<Pick<FormDoc, "shareTitle" | "shareDescription">>) => update((f) => ({ ...f, ...patch }));
+  // The picture is the form's header image, or its logo when there is no header image.
+  const previewImage = form.headerImageUrl || form.logoUrl;
   const previewTitle = form.shareTitle.trim() || form.title || "Untitled form";
   const previewText = form.shareDescription.trim() || form.description;
   const previewHost = (() => {
@@ -119,32 +116,6 @@ export default function SettingsTab({
       return "forms.eventflowafrica.com";
     }
   })();
-  const chooseShareImage = async (file: File | undefined) => {
-    if (!file) return;
-    setShareBusy(true);
-    try {
-      const blob = await prepareMedia(file, "share");
-      const { url } = await uploadFormMedia(form.id, "share", blob);
-      setShare({ shareImageUrl: url });
-      toast.success("Picture added.");
-    } catch (err) {
-      notifyError(err, "Couldn't add that picture.");
-    } finally {
-      setShareBusy(false);
-      if (shareFile.current) shareFile.current.value = "";
-    }
-  };
-  const removeShareImage = async () => {
-    setShareBusy(true);
-    try {
-      await removeFormMedia(form.id, "share");
-      setShare({ shareImageUrl: "" });
-    } catch (err) {
-      notifyError(err, "Couldn't remove the picture.");
-    } finally {
-      setShareBusy(false);
-    }
-  };
 
   const [slug, setSlug] = useState(form.slug);
   const [slugBusy, setSlugBusy] = useState(false);
@@ -469,38 +440,15 @@ export default function SettingsTab({
         </div>
 
         <div>
-          <p className="mb-2 text-sm font-medium text-[#0b1437]">Picture</p>
-          <input
-            ref={shareFile}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="sr-only"
-            tabIndex={-1}
-            onChange={(e) => void chooseShareImage(e.target.files?.[0])}
-          />
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => shareFile.current?.click()} disabled={shareBusy} className={buttonOutline}>
-              <ImagePlus className="size-4" aria-hidden /> {shareBusy ? "Working…" : form.shareImageUrl ? "Change picture" : "Add a picture"}
-            </button>
-            {form.shareImageUrl && (
-              <button type="button" onClick={removeShareImage} disabled={shareBusy} className="text-sm font-medium text-[#14246b] hover:underline">
-                Remove
-              </button>
-            )}
-          </div>
-          <p className="mt-1.5 text-xs text-[#5b6478]">
-            Best size is 1200 × 630 (wide). PNG, JPG or WebP. With no picture, your header image or logo is used.
-          </p>
-        </div>
-
-        <div>
           <p className="mb-2 text-sm font-medium text-[#0b1437]">How it will look</p>
           <div className="max-w-sm overflow-hidden rounded-xl border border-[#e3e8f0] bg-white shadow-sm">
             {previewImage ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={previewImage} alt="" className="aspect-[1.91/1] w-full bg-[#f6f8fc] object-cover" />
             ) : (
-              <div className="grid aspect-[1.91/1] w-full place-items-center bg-[#f6f8fc] text-xs text-[#5b6478]">No picture</div>
+              <div className="grid aspect-[1.91/1] w-full place-items-center bg-[#f6f8fc] px-4 text-center text-xs text-[#5b6478]">
+                No picture yet. Add a header image or a logo in Edit › Design &amp; layout.
+              </div>
             )}
             <div className="space-y-0.5 px-4 py-3">
               <p className="text-xs uppercase tracking-wide text-[#5b6478]">{previewHost}</p>
@@ -509,8 +457,8 @@ export default function SettingsTab({
             </div>
           </div>
           <p className="mt-2 text-xs text-[#5b6478]">
-            Changes are saved with your form. Apps remember a link after it has been shared, so a link you already sent may keep its old
-            preview for a while.
+            The picture is your header image, or your logo if you have no header image. Changes are saved with your form. Apps remember a
+            link after it has been shared, so a link you already sent may keep its old preview for a while.
           </p>
         </div>
       </Section>
