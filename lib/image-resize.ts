@@ -41,7 +41,9 @@ import type { MediaKind } from "./form-types";
 export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // the 2 MB limit people see
 const TARGET_BYTES = 850_000; // what we store (Firestore documents are limited to 1 MB)
 
-const MEDIA_RULES: Record<MediaKind, { maxW: number; maxH: number; png: boolean }> = {
+const MEDIA_RULES: Record<MediaKind, { maxW: number; maxH: number; png: boolean; target?: number }> = {
+  // The picture shown when the link is shared. WhatsApp and others skip pictures that are too heavy, so keep it small.
+  share: { maxW: 1200, maxH: 630, png: false, target: 300_000 },
   logo: { maxW: 600, maxH: 600, png: true }, // PNG keeps see-through backgrounds
   header: { maxW: 1600, maxH: 800, png: false },
   background: { maxW: 1920, maxH: 1200, png: false },
@@ -82,14 +84,14 @@ export async function prepareMedia(file: File, kind: MediaKind): Promise<Blob> {
       if (rule.png) {
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         const blob = await canvasToBlob(canvas, "image/png");
-        if (blob.size <= TARGET_BYTES) return blob;
+        if (blob.size <= (rule.target ?? TARGET_BYTES)) return blob;
       } else {
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         for (const quality of [0.85, 0.7, 0.55]) {
           const blob = await canvasToBlob(canvas, "image/jpeg", quality);
-          if (blob.size <= TARGET_BYTES) return blob;
+          if (blob.size <= (rule.target ?? TARGET_BYTES)) return blob;
         }
       }
       scale *= 0.8; // still too big: try a smaller size

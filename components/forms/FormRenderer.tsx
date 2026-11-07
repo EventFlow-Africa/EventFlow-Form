@@ -4,8 +4,8 @@
   Renders a form for people to fill in. Used by the Preview tab and by the public form page.
 */
 
-import { useEffect, useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock } from "lucide-react";
 import Logo from "@/components/Logo";
 import { FORM_CSS, lookOf } from "@/lib/form-style";
 import {
@@ -19,6 +19,7 @@ import {
   OTHER_VALUE,
   THEMES,
   acceptsOther,
+  estimateMinutes,
   filterInput,
   filterNamePart,
   filterPostal,
@@ -27,6 +28,7 @@ import {
   optionsFor,
   otherKey,
   otherLabelOf,
+  pagesOf,
   partKey,
   redirectTarget,
   validateAnswers,
@@ -294,6 +296,43 @@ export default function FormRenderer({ form, preview = false, branding = true, o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  // Pages: Classic shows everything on one page. Card and Multi-step split the questions into pages.
+  const formTop = useRef<HTMLFormElement>(null);
+  const [step, setStep] = useState(0);
+  const pages = pagesOf(form.fields, form.presentation ?? "classic");
+  const lastStep = pages.length - 1;
+  const current = Math.min(step, lastStep);
+  const page = pages[current];
+  const multi = pages.length > 1;
+
+  // "Takes 2 minutes": worked out from the questions, never set by the form's owner.
+  const minutes = estimateMinutes(form.fields);
+  const takes = form.fields.some((f) => f.type !== "heading") ? (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium">
+      <Clock className="size-4" aria-hidden /> Takes {minutes} minute{minutes === 1 ? "" : "s"}
+    </span>
+  ) : null;
+
+  const go = (to: number) => {
+    setStep(to);
+    setError("");
+    // On a phone the next page can start above the screen, so bring the top of the form back into view.
+    window.setTimeout(() => {
+      const top = formTop.current?.getBoundingClientRect().top ?? 0;
+      if (top < 0) formTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 30);
+  };
+
+  const goNext = () => {
+    const found = validateAnswers(page, answers);
+    setErrors((e) => ({ ...e, ...found }));
+    if (Object.keys(found).length) {
+      setError("Please check the highlighted questions.");
+      return;
+    }
+    go(current + 1);
+  };
+
   const clearError = (...keys: string[]) =>
     setErrors((e) => {
       if (!keys.some((k) => e[k])) return e;
@@ -385,9 +424,19 @@ export default function FormRenderer({ form, preview = false, branding = true, o
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    // Pressing Enter on an earlier page moves to the next page instead of sending the form.
+    if (current < lastStep) {
+      goNext();
+      return;
+    }
     const found = validateAnswers(form.fields, answers);
     setErrors(found);
     if (Object.keys(found).length) {
+      // Take the person to the first page that has a problem.
+      const bad = pages.findIndex((p) =>
+        p.some((f) => Object.keys(found).some((k) => k === f.id || k.startsWith(`${f.id}:`))),
+      );
+      if (bad >= 0 && bad !== current) setStep(bad);
       setError("Please check the highlighted questions.");
       return;
     }
@@ -440,6 +489,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
     setNote("");
     setNext("");
     setError("");
+    setStep(0);
   };
 
   const simpleControl = (f: FormField) => {
@@ -627,7 +677,7 @@ const wrapperStyle: CustomCSSProperties = {
         </>
       )}
       <div
-        className="overflow-hidden rounded-2xl shadow-xl shadow-black/5 ring-1 ring-black/5"
+        className="relative overflow-hidden rounded-2xl shadow-xl shadow-black/5 ring-1 ring-black/5"
         style={{ backgroundColor: look.cardBg, color: look.ink }}
       >
         {header && (
@@ -635,9 +685,15 @@ const wrapperStyle: CustomCSSProperties = {
           <img src={header} alt="" className="block h-auto w-full" />
         )}
 
+        {/* Time estimate, top right. Over a header image it gets its own dark chip so it stays readable. */}
+        {header && takes && !done && (
+          <div className="absolute right-3 top-3 z-10 rounded-full bg-black/60 px-3 py-1.5 text-white backdrop-blur-sm">{takes}</div>
+        )}
+
         {/* Header band from the template design */}
         {look.banded && (
           <div style={{ background: look.headerBg, color: look.headerText }} className="px-6 py-8 sm:px-10 sm:py-10">
+            {!header && takes && !done && <div className="mb-4 flex justify-end opacity-85">{takes}</div>}
             {showTopLogo && <div className="mb-6">{brandLogo}</div>}
             {form.kicker && <p className="text-xs font-semibold uppercase tracking-wider opacity-80">{form.kicker}</p>}
             {form.tagline && <p className="mt-2 text-[11px] font-bold uppercase tracking-wider opacity-70">{form.tagline}</p>}
@@ -649,6 +705,7 @@ const wrapperStyle: CustomCSSProperties = {
         )}
 
         <div className="p-6 sm:p-10">
+          {!header && !look.banded && takes && !done && <div className={`mb-4 flex justify-end ${MUTED}`}>{takes}</div>}
           {!look.banded && showTopLogo && <div className="mb-8">{brandLogo}</div>}
 
           {done ? (
@@ -686,7 +743,7 @@ const wrapperStyle: CustomCSSProperties = {
               )}
             </div>
           ) : (
-            <form noValidate onSubmit={submit}>
+            <form ref={formTop} noValidate onSubmit={submit}>
               {!look.banded && (
                 <>
                   <h1 className={`text-3xl font-semibold leading-tight sm:text-4xl ${INK}`} style={{ fontFamily: font.heading }}>
@@ -696,8 +753,30 @@ const wrapperStyle: CustomCSSProperties = {
                 </>
               )}
 
-              <div className={`${look.banded ? "" : "mt-8 "}space-y-6`}>
-                {form.fields.map((f) => {
+              {multi && (
+                <div className="mt-6">
+                  <p className={`text-sm ${MUTED}`}>
+                    {form.presentation === "card" ? "Question" : "Step"} {current + 1} of {pages.length}
+                  </p>
+                  <div
+                    role="progressbar"
+                    aria-label="Progress"
+                    aria-valuemin={1}
+                    aria-valuemax={pages.length}
+                    aria-valuenow={current + 1}
+                    className="mt-2 h-1.5 w-full overflow-hidden rounded-full"
+                    style={{ backgroundColor: dark ? "rgba(255,255,255,0.15)" : "#e3e8f0" }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{ width: `${((current + 1) / pages.length) * 100}%`, backgroundColor: accent }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className={`${look.banded && !multi ? "" : "mt-8 "}space-y-6`}>
+                {page.map((f) => {
                   if (f.type === "heading") {
                     return (
                       <div key={f.id} className="pt-2">
@@ -775,16 +854,38 @@ const wrapperStyle: CustomCSSProperties = {
                 </p>
               )}
 
-              <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
-                <button
-                  type="submit"
-                  disabled={busy}
-                  style={{ backgroundColor: accent, color: onAccent }}
-                  className="inline-flex h-14 items-center rounded-xl px-8 text-base font-medium shadow-md transition hover:opacity-90 disabled:opacity-60"
-                >
-                  {busy ? "Sending…" : form.submitText || "Submit"}
-                </button>
-                {securityCheck}
+              <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-4">
+                {multi && current > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => go(current - 1)}
+                    className={`inline-flex h-14 items-center gap-2 rounded-xl border border-[color:var(--ef-line,#e3e8f0)] px-6 text-base font-medium transition hover:opacity-80 ${INK}`}
+                  >
+                    <ArrowLeft className="size-4" aria-hidden /> Back
+                  </button>
+                )}
+                {current < lastStep ? (
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    style={{ backgroundColor: accent, color: onAccent }}
+                    className="inline-flex h-14 items-center gap-2 rounded-xl px-8 text-base font-medium shadow-md transition hover:opacity-90"
+                  >
+                    Next <ArrowRight className="size-4" aria-hidden />
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      style={{ backgroundColor: accent, color: onAccent }}
+                      className="inline-flex h-14 items-center rounded-xl px-8 text-base font-medium shadow-md transition hover:opacity-90 disabled:opacity-60"
+                    >
+                      {busy ? "Sending…" : form.submitText || "Submit"}
+                    </button>
+                    {securityCheck}
+                  </>
+                )}
               </div>
             </form>
           )}

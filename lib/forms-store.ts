@@ -451,7 +451,8 @@ export async function listContacts(uid: string): Promise<Contact[]> {
 
 /* ---------- images for form design ---------- */
 
-const MEDIA_FIELD: Record<MediaKind, "logoUrl" | "headerImageUrl" | "backgroundImageUrl"> = {
+const MEDIA_FIELD: Record<MediaKind, "logoUrl" | "headerImageUrl" | "backgroundImageUrl" | "shareImageUrl"> = {
+  share: "shareImageUrl",
   logo: "logoUrl",
   header: "headerImageUrl",
   background: "backgroundImageUrl",

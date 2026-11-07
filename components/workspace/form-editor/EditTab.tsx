@@ -6,9 +6,9 @@ import { ICONS } from "@/components/forms/field-icons";
 import { DESIGN_LIST } from "@/lib/form-designs";
 import { lookOf } from "@/lib/form-style";
 import {
-  ADDRESS_PARTS, FIELD_GROUPS, FONTS, INPUT_STYLES, LOGO_SIZES, TEXT_FONTS, NAME_PARTS, PURPOSES, THEMES, TYPE_LABEL, hasOptions, isComposite,
+  ADDRESS_PARTS, FIELD_GROUPS, FONTS, INPUT_STYLES, LOGO_SIZES, TEXT_FONTS, NAME_PARTS, PRESENTATIONS, PURPOSES, THEMES, TYPE_LABEL, hasOptions, isComposite,
   kindGroup, newField, optionsFor, takesPlaceholder,
-  type FieldType, type FontId, type FormDoc, type FormField, type FormStyle, type InputStyleId, type LogoSize, type ThemeId, convertFieldType
+  type FieldType, type FontId, type FormDoc, type FormField, type FormStyle, type InputStyleId, type LogoSize, type PresentationId, type ThemeId, convertFieldType
 } from "@/lib/form-types";
 import type { Capabilities } from "@/lib/plans";
 import AfterSubmitFields from "./AfterSubmitFields";
@@ -342,6 +342,28 @@ function FormPanel({ form, update, caps }: { form: FormDoc; update: Update; caps
             Free on every plan. Start with a template, then change anything you like. Your form updates in the preview as you go.
           </p>
         </div>
+
+        {/* How the questions are shown */}
+        <section className="space-y-3" aria-labelledby="design-presentation">
+          <h4 id="design-presentation" className="text-base font-semibold text-[#0b1437]">Presentation</h4>
+          <SelectBox
+            label="How people fill in the form"
+            hint={PRESENTATIONS[form.presentation].hint}
+            value={form.presentation}
+            onChange={(e) => set({ presentation: e.target.value as PresentationId })}
+          >
+            {(Object.keys(PRESENTATIONS) as PresentationId[]).map((id) => (
+              <option key={id} value={id}>
+                {PRESENTATIONS[id].label}
+              </option>
+            ))}
+          </SelectBox>
+          {form.presentation === "steps" && !form.fields.some((f) => f.type === "heading") && (
+            <p className="rounded-lg bg-[#eaf0fd] px-3 py-2 text-sm text-[#14246b]">
+              To make pages, add a <strong>Section heading</strong> in Add Fields. Every heading starts a new page.
+            </p>
+          )}
+        </section>
 
         {/* 1. template */}
         <section className="space-y-5" aria-labelledby="design-template">

@@ -88,9 +88,9 @@ export type ConfirmationEmail = {
 export type ThemeId = "navy" | "sand" | "green" | "berry" | "black";
 export type FontId = "clean" | "classic" | "bold";
 
-export type MediaKind = "logo" | "header" | "background";
+export type MediaKind = "logo" | "header" | "background" | "share";
 /** Images are only ever our own uploads, served from here. */
-export const MEDIA_URL_RE = /^\/api\/media\/[A-Za-z0-9]{10,40}\/(logo|header|background)\?v=\d{1,16}$/;
+export const MEDIA_URL_RE = /^\/api\/media\/[A-Za-z0-9]{10,40}\/(logo|header|background|share)\?v=\d{1,16}$/;
 export const isMediaUrl = (v: string) => MEDIA_URL_RE.test(v);
 
 /** When a form takes responses, and how many times one person may respond. */
@@ -114,6 +114,14 @@ export function availabilityState(a: Availability, now = Date.now()): "open" | "
   return "open";
 }
 
+/** How the questions are shown: all on one page, one at a time, or in pages that follow the section headings. */
+export const PRESENTATIONS = {
+  classic: { label: "Classic · all questions", hint: "Everything on one page" },
+  card: { label: "Card · one question at a time", hint: "People answer one question, then tap Next" },
+  steps: { label: "Multi-step · section pages", hint: "Each Section heading starts a new page" },
+} as const;
+export type PresentationId = keyof typeof PRESENTATIONS;
+
 export type FormDoc = {
   id: string;
   title: string;
@@ -131,6 +139,11 @@ export type FormDoc = {
   kicker: string;
   tagline: string;
   showIcons: boolean;
+  presentation: PresentationId;
+  /** What shows when the link is shared on WhatsApp, Facebook and so on. Empty means "use the form's own". */
+  shareTitle: string;
+  shareDescription: string;
+  shareImageUrl: string;
   logoUrl: string;
   headerImageUrl: string;
   backgroundImageUrl: string;
@@ -392,6 +405,10 @@ export function blankForm(over: Partial<FormDoc> & Pick<FormDoc, "id">): FormDoc
     submitText: "Submit",
     showLogo: true,
     showIcons: true,
+    presentation: "classic",
+    shareTitle: "",
+    shareDescription: "",
+    shareImageUrl: "",
     designId: "",
     kicker: "",
     tagline: "",
@@ -566,6 +583,66 @@ export function validateForPublish(form: FormDoc): string[] {
     }
   }
   return problems;
+}
+
+/**
+ * About how long a form takes to fill in, in whole minutes (never less than 1).
+ * Worked out from the questions themselves: longer answers and more questions take longer.
+ */
+export function estimateMinutes(fields: FormField[]): number {
+  const words = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+  const BASE: Partial<Record<FieldType, number>> = {
+    text: 8, email: 8, tel: 8, url: 10, number: 6, date: 8, yesno: 4, single: 6, dropdown: 8, multiple: 10,
+    name: 12, address: 30, textarea: 40,
+  };
+  let seconds = 0;
+  for (const f of fields) {
+    if (f.type === "heading") {
+      seconds += 2;
+      continue;
+    }
+    seconds += BASE[f.type] ?? 8;
+    if (f.type === "single" || f.type === "multiple") seconds += Math.min(8, f.options.length * 0.6);
+    seconds += (words(f.label) + words(f.description)) * 0.3; // reading time
+  }
+  return Math.max(1, Math.round(seconds / 60));
+}
+
+/**
+ * Splits the questions into pages for the chosen presentation.
+ * Classic: one page. Card: one question per page (a section heading stays with the question after it).
+ * Multi-step: a new page starts at every section heading.
+ */
+export function pagesOf(fields: FormField[], mode: PresentationId): FormField[][] {
+  if (mode === "card") {
+    const pages: FormField[][] = [];
+    let waiting: FormField[] = [];
+    for (const f of fields) {
+      if (f.type === "heading") waiting.push(f);
+      else {
+        pages.push([...waiting, f]);
+        waiting = [];
+      }
+    }
+    if (waiting.length) {
+      if (pages.length) pages[pages.length - 1].push(...waiting);
+      else pages.push(waiting);
+    }
+    return pages.length ? pages : [[]];
+  }
+  if (mode === "steps") {
+    const pages: FormField[][] = [];
+    let current: FormField[] = [];
+    for (const f of fields) {
+      if (f.type === "heading" && current.some((x) => x.type !== "heading")) {
+        pages.push(current);
+        current = [f];
+      } else current.push(f);
+    }
+    if (current.length) pages.push(current);
+    return pages.length ? pages : [[]];
+  }
+  return [fields];
 }
 
 /** Checks one submission. The server runs this again on every real response. */

@@ -13,7 +13,7 @@ async function BuildContent() {
 
   return (
     <>
-      <header className="flex items-center gap-4 border-b border-[#e3e8f0] pb-5">
+      <header className="hidden md:flex items-center gap-4 border-b border-[#e3e8f0] pb-5">
         <Logo size="md" />
       </header>
 

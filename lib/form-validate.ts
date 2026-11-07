@@ -10,6 +10,7 @@ import {
   INPUT_STYLES,
   LOGO_SIZES,
   TEXT_FONTS,
+  PRESENTATIONS,
   PURPOSES,
   THEMES,
   TYPE_LABEL,
@@ -27,6 +28,7 @@ import {
   type FormStyle,
   type InputStyleId,
   type LogoSize,
+  type PresentationId,
   type ThemeId,
 } from "./form-types";
 import type { Capabilities } from "./plans";
@@ -43,7 +45,7 @@ export const ALL_CAPABILITIES: Capabilities = {
 /** The parts of a form the editor is allowed to change. */
 export type EditableForm = Pick<
   FormDoc,
-  | "title" | "description" | "purpose" | "submitText" | "showLogo" | "showIcons" | "designId" | "kicker" | "tagline"
+  | "title" | "description" | "purpose" | "submitText" | "showLogo" | "showIcons" | "presentation" | "shareTitle" | "shareDescription" | "shareImageUrl" | "designId" | "kicker" | "tagline"
   | "logoUrl" | "headerImageUrl" | "backgroundImageUrl" | "theme" | "font" | "style" | "fields" | "afterSubmit"
   | "confirmationEmail" | "closedMessage" | "availability" | "notifications"
 >;
@@ -182,6 +184,11 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
     submitText: str(d.submitText, 60, "Submit"),
     showLogo: caps.branding ? d.showLogo !== false : true,
     showIcons: d.showIcons !== false,
+    presentation:
+      typeof d.presentation === "string" && d.presentation in PRESENTATIONS ? (d.presentation as PresentationId) : "classic",
+    shareTitle: str(d.shareTitle, 70).trim(),
+    shareDescription: str(d.shareDescription, 160).trim(),
+    shareImageUrl: media(d.shareImageUrl),
     designId: typeof d.designId === "string" && isDesignId(d.designId) ? d.designId : "",
     kicker: str(d.kicker, 80).trim(),
     tagline: str(d.tagline, 120).trim(),

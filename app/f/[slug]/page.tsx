@@ -1,29 +1,66 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { cacheLife } from "next/cache";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import PublicForm from "@/components/forms/PublicForm";
 import { isCustomHost } from "@/lib/domain-host";
 import { domainServesSlug } from "@/lib/domains";
-import { getDesign } from "@/lib/form-designs";
-import { availabilityState } from "@/lib/form-types";
+import { adminDb } from "@/lib/firebase-admin";
+import { isMediaUrl } from "@/lib/form-types";
 import { getPublicForm } from "@/lib/forms-store";
 import { canEmbedFormSlug } from "@/lib/plan-guard";
 
-export const metadata: Metadata = {
-  title: "Form | EventFlow Forms",
-  robots: { index: false },
-};
+const DEFAULT_META: Metadata = { title: "Form | EventFlow Forms", robots: { index: false } };
 
-const DEFAULT_BG = "#f6f8fc";
+/**
+ * What the form's owner chose to show when the link is shared (title, description, picture).
+ * Kept for a minute so a busy link doesn't read the database every time. Draft forms share nothing.
+ */
+async function loadShareMeta(slug: string) {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 3600 });
+  const snap = await adminDb.collection("forms").where("slug", "==", slug).limit(1).get();
+  const d = snap.docs[0];
+  if (!d || d.get("status") !== "published") return null;
+  const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const pick = (...urls: unknown[]) => urls.find((u): u is string => typeof u === "string" && isMediaUrl(u)) ?? "";
+  return {
+    title: text(d.get("shareTitle"), 70) || text(d.get("title"), 70) || "Form",
+    description: text(d.get("shareDescription"), 160) || text(d.get("description"), 160),
+    // The owner's own share picture first, then the header image, then the logo.
+    image: pick(d.get("shareImageUrl"), d.get("headerImageUrl"), d.get("logoUrl")),
+  };
+}
 
-/** The full-page background and the centred column. A template design changes the colour. */
-function Page({ background = DEFAULT_BG, children }: { background?: string; children: React.ReactNode }) {
-  return (
-    <main className="min-h-screen px-4 py-10 sm:py-16" style={{ backgroundColor: background }}>
-      <div className="mx-auto w-full max-w-[44rem]">{children}</div>
-    </main>
-  );
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  try {
+    const { slug } = await params;
+    const meta = await loadShareMeta(slug);
+    if (!meta) return DEFAULT_META;
+    // Chat apps need the full address of the picture, so add our site's address in front.
+    const origin = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+    const image = meta.image ? `${origin}${meta.image}` : "";
+    return {
+      title: { absolute: meta.title },
+      description: meta.description || undefined,
+      robots: { index: false },
+      openGraph: {
+        type: "website",
+        title: meta.title,
+        description: meta.description || undefined,
+        ...(image ? { images: [{ url: image }] } : {}),
+      },
+      twitter: {
+        card: image ? "summary_large_image" : "summary",
+        title: meta.title,
+        description: meta.description || undefined,
+        ...(image ? { images: [image] } : {}),
+      },
+    };
+  } catch {
+    return DEFAULT_META;
+  }
 }
 
 /** Shown inside an iframe on another website when the form's owner is on a plan without embedding. */
@@ -45,22 +82,6 @@ function NotEmbeddable({ slug }: { slug: string }) {
   );
 }
 
-/** A plain card used when the form can't take responses right now. */
-function ClosedCard({ title, text }: { title: string; text: string }) {
-  return (
-    <Page>
-      <div className="rounded-2xl bg-white p-8 text-center shadow-xl shadow-black/5 ring-1 ring-black/5 sm:p-12">
-        <h1 className="text-2xl font-semibold text-[#0b1437]">{title}</h1>
-        <p className="mt-4 text-base text-[#5b6478]">{text}</p>
-        <p className="mt-8 text-sm text-[#5b6478]">Powered by EventFlow Forms</p>
-      </div>
-    </Page>
-  );
-}
-
-const lagos = (iso: string) =>
-  `${new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Lagos", dateStyle: "long", timeStyle: "short" })} (Nigeria time)`;
-
 async function FormContent({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
 
@@ -72,11 +93,7 @@ async function FormContent({ params }: { params: Promise<{ slug: string }> }) {
   const site = h.get("sec-fetch-site");
   const framed = dest === "iframe" || dest === "frame" || dest === "embed" || dest === "object";
   if (framed && site !== "same-origin" && !(await canEmbedFormSlug(slug))) {
-    return (
-      <Page>
-        <NotEmbeddable slug={slug} />
-      </Page>
-    );
+    return <NotEmbeddable slug={slug} />;
   }
 
   // On a customer's own domain, only show forms that belong to the workspace that owns that domain,
@@ -90,29 +107,27 @@ async function FormContent({ params }: { params: Promise<{ slug: string }> }) {
   const { form, branding } = data;
 
   // A draft (or unpublished) form shows its closed message instead of questions.
-  if (form.status !== "published") return <ClosedCard title={form.title || "This form"} text={form.closedMessage} />;
-
-  // Outside the owner's open period, the form shows when it opens or that it has closed.
-  const openState = availabilityState(form.availability);
-  if (openState === "not_yet") {
-    return <ClosedCard title={form.title || "This form"} text={`This form opens on ${lagos(form.availability.opensAt)}.`} />;
+  if (form.status !== "published") {
+    return (
+      <div className="rounded-2xl bg-white p-8 text-center shadow-xl shadow-black/5 ring-1 ring-black/5 sm:p-12">
+        <h1 className="text-2xl font-semibold text-[#0b1437]">{form.title || "This form"}</h1>
+        <p className="mt-4 text-base text-[#5b6478]">{form.closedMessage}</p>
+        <p className="mt-8 text-sm text-[#5b6478]">Powered by EventFlow Forms</p>
+      </div>
+    );
   }
-  if (openState === "closed") return <ClosedCard title={form.title || "This form"} text={form.closedMessage} />;
 
-  // Template designs only show on plans with custom branding, even if one is stored on the form.
-  const design = branding ? getDesign(form.designId) : null;
-
-  return (
-    <Page background={design?.pageBg ?? DEFAULT_BG}>
-      <PublicForm form={form} branding={branding} />
-    </Page>
-  );
+  return <PublicForm form={form} branding={branding} />;
 }
 
 export default function PublicFormPage({ params }: { params: Promise<{ slug: string }> }) {
   return (
-    <Suspense fallback={<main className="min-h-screen bg-[#f6f8fc]" />}>
-      <FormContent params={params} />
-    </Suspense>
+    <main className="min-h-screen bg-[#f6f8fc] px-4 py-10 sm:py-16">
+      <div className="mx-auto w-full max-w-[44rem]">
+        <Suspense fallback={null}>
+          <FormContent params={params} />
+        </Suspense>
+      </div>
+    </main>
   );
 }
