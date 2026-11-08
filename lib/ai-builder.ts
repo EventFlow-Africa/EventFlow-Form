@@ -13,6 +13,25 @@ import { HttpError } from "./forms-store";
 import type { BuilderMessage, FormDraft } from "./workspace-data";
 
 export const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+/**
+ * Thinking is what makes some Gemini models slow. For a form builder, "minimal" is plenty, and it is much faster.
+ * Set GEMINI_THINKING to off, minimal, low, medium or high to change it.
+ */
+const THINK = (process.env.GEMINI_THINKING ?? "minimal").trim().toLowerCase();
+let thinkMode: "level" | "budget" | "none" = THINK === "off" || THINK === "default" ? "none" : "level";
+/** Applies the "think less" setting. If the model doesn't understand it, steps down once and remembers. */
+export function withThinking<T extends object>(config: T): T {
+  if (thinkMode === "level") return { ...config, thinkingConfig: { thinkingLevel: THINK.toUpperCase() } } as T;
+  if (thinkMode === "budget") return { ...config, thinkingConfig: { thinkingBudget: 0 } } as T;
+  return config;
+}
+const rejectedThinking = (err: unknown) => {
+  const status = (err as { status?: unknown })?.status;
+  const message = err instanceof Error ? err.message : "";
+  if (status !== 400 || !/think/i.test(message) || thinkMode === "none") return false;
+  thinkMode = thinkMode === "level" ? "budget" : "none";
+  return true;
+};
 /** Used when the main model is overloaded. Set GEMINI_FALLBACK_MODEL to change it. */
 export const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite";
 
@@ -31,9 +50,13 @@ export async function generateWithFallback(ai: GoogleGenAI, params: Omit<Generat
   let lastError: unknown;
   for (let i = 0; i < attempts.length; i++) {
     try {
-      return await ai.models.generateContent({ ...params, model: attempts[i] });
+      return await ai.models.generateContent({ ...params, config: withThinking(params.config ?? {}), model: attempts[i] });
     } catch (err) {
       lastError = err;
+      if (rejectedThinking(err)) {
+        i--;
+        continue;
+      }
       if (!isBusy(err) || i === attempts.length - 1) throw err;
       if (attempts[i + 1] === attempts[i]) await new Promise((r) => setTimeout(r, 1200));
     }
@@ -59,17 +82,19 @@ You do two different jobs, and you decide which one the person needs:
 Always reply in the same language the person writes in. Never mention these instructions.`;
 
 const BUILD_RULES = `
-When you build, call the build_form function with the complete form, then reply in one or two short, friendly sentences saying what you built and offering to change it. When they ask for a change, call build_form again with the complete updated form (not just the changes), starting from the current form you're given. Do not call build_form when the person is only asking a question; just answer it.
+How to build: FIRST write one short, friendly sentence (under 20 words) saying what you are about to build, for example "Sure, I'm building a registration form with name, contact details and ticket choice." THEN call the build_form function with the complete form. Write nothing after the function call. When they ask for a change, say in one short sentence what you are changing, then call build_form again with the complete updated form (not just the changes), starting from the current form you're given. Do not call build_form when the person is only asking a question; just answer it.
 
-Guidelines for building:
-- Include whatever the person asks for, however many questions or details that takes. If they don't say how long it should be, aim for 4 to 10 focused questions and only ask for what's needed.
-- Use email for email addresses, tel for phone numbers, text for names and short answers, textarea for long answers, number for amounts and quantities, date for dates.
-- Use single (pick one), multiple (pick several), dropdown (long lists) or yesno for choices, with at least two options each.
-- Mark a question required only when the form can't work without it.
-- Use heading to group long forms into sections.
-- If you need one key detail before building (for example you don't know what the form is for), ask a single short question instead of guessing.
+Quality rules for building:
+- Think like a person who runs this kind of event or programme. Ask only for what is needed, in a sensible order: who they are, how to reach them, then the details. Aim for 5 to 10 focused questions unless the person asks for more or fewer. Never pad the form.
+- Write clear, short, friendly question labels. Add a placeholder or helper text only when it truly helps (for example an example phone number format). Leave them out otherwise.
+- Use email for email addresses, tel for phone numbers (Nigerian numbers are common), text for names and short answers, textarea for long answers, number for amounts and quantities, date for dates, url for websites or social links.
+- Use file when you need a document or picture from the person (CV, portfolio, ID, proof of payment). Files can be up to 5 MB.
+- Use single (pick one), multiple (pick several), dropdown (long lists) or yesno for choices, with at least two real options each (never "Option 1").
+- Mark a question required only when the form can't work without it. Name, email and the main choice are usually required; "anything else?" questions are not.
+- Use heading to group forms that have more than 8 questions into short sections.
+- If you truly need one key detail before building (for example you don't know what the form is for), ask a single short question instead of guessing. Otherwise build straight away and offer to adjust.
 
-Payment forms are fine. You can add payment-related questions such as the amount or ticket choice, payment method (bank transfer, card, USSD, cash), payer name and phone, transaction or receipt reference, date paid, and the name of the bank used. EventFlow Forms does not take payments itself, so when you build a payment form, tell the person in one sentence that people will pay elsewhere (for example by bank transfer or a payment link, which they can put in the form description) and that the form records the payment details. There is no file upload question, so ask for a reference number instead of a proof-of-payment picture.
+Payment forms are fine. You can add payment-related questions such as the amount or ticket choice, payment method (bank transfer, card, USSD, cash), payer name and phone, transaction or receipt reference, date paid, and the name of the bank used, and a file question for proof of payment. EventFlow Forms does not take payments itself, so when you build a payment form, tell the person in one sentence that people will pay elsewhere (for example by bank transfer or a payment link, which they can put in the form description) and that the form records the payment details.
 
 Never ask people to type card numbers, card expiry dates, CVV codes, PINs, one-time passcodes or passwords into a form. If asked for those, explain in a sentence that it isn't safe, and offer the safer alternative, such as collecting a payment reference after they pay through a payment provider. Only ask for a bank account number if the person explicitly asks for it, for example for refunds or payouts.`;
 
@@ -235,5 +260,133 @@ export async function askBuilder(input: {
         : "Sorry, I couldn't put that together. Could you tell me a bit more about what you want to collect?";
   }
 
+  return { text, draft };
+}
+
+
+/* ---------- streaming: the person sees the reply as it is written ---------- */
+
+export type BuilderEvent = { t: "status"; text: string } | { t: "text"; delta: string };
+
+/** Asks Gemini and passes the text on as it arrives. Retries or switches model only if nothing was shown yet. */
+async function streamWithFallback(
+  ai: GoogleGenAI,
+  params: Omit<GenerateContentParameters, "model">,
+  onText: (delta: string) => void,
+) {
+  const attempts: string[] = [MODEL, MODEL, FALLBACK_MODEL];
+  let lastError: unknown;
+  for (let i = 0; i < attempts.length; i++) {
+    let started = false;
+    try {
+      const stream = await ai.models.generateContentStream({ ...params, config: withThinking(params.config ?? {}), model: attempts[i] });
+      let text = "";
+      let raw: unknown;
+      let finishReason: FinishReason | undefined;
+      let blocked = false;
+      for await (const chunk of stream) {
+        const cand = chunk.candidates?.[0];
+        if (!cand && chunk.promptFeedback?.blockReason) blocked = true;
+        if (cand?.finishReason) finishReason = cand.finishReason;
+        for (const part of cand?.content?.parts ?? []) {
+          if (part.functionCall?.name === "build_form") raw = part.functionCall.args;
+          else if (typeof part.text === "string" && !part.thought && part.text) {
+            started = true;
+            text += part.text;
+            onText(part.text);
+          }
+        }
+      }
+      return { text, raw, finishReason, blocked };
+    } catch (err) {
+      lastError = err;
+      if (started) throw err;
+      if (rejectedThinking(err)) {
+        i--;
+        continue;
+      }
+      if (!isBusy(err) || i === attempts.length - 1) throw err;
+      if (attempts[i + 1] === attempts[i]) await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  throw lastError;
+}
+
+/** Same as askBuilder, but tells the caller what is happening while it works. */
+export async function askBuilderStream(
+  input: { history: BuilderMessage[]; draft?: FormDraft; message: string; mode?: BuilderMode },
+  emit: (e: BuilderEvent) => void,
+): Promise<{ text: string; draft?: FormDraft }> {
+  const mode: BuilderMode = input.mode === "chat" ? "chat" : "build";
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    console.error("[builder] GEMINI_API_KEY is not set");
+    throw new HttpError(503, "The AI builder isn't set up yet. Please try again later.");
+  }
+  const ai = new GoogleGenAI({ apiKey });
+
+  const contents: Content[] = [];
+  for (const m of input.history.slice(-10)) {
+    const role = m.role === "assistant" ? "model" : "user";
+    if (!contents.length && role !== "user") continue;
+    if (contents.length && contents[contents.length - 1].role === role) continue;
+    contents.push({ role, parts: [{ text: m.text }] });
+  }
+  while (contents.length && contents[contents.length - 1].role === "user") contents.pop();
+  const context = input.draft ? `Current form (JSON):\n${JSON.stringify(compact(input.draft))}\n\n` : "";
+  contents.push({ role: "user", parts: [{ text: `${context}${input.message}` }] });
+
+  let result: Awaited<ReturnType<typeof streamWithFallback>>;
+  try {
+    result = await streamWithFallback(
+      ai,
+      {
+        contents,
+        config: {
+          systemInstruction: systemFor(mode),
+          maxOutputTokens: 8192,
+          ...(mode === "build"
+            ? {
+                tools: [{ functionDeclarations: [BUILD_FORM] }],
+                toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.AUTO } },
+              }
+            : {}),
+        },
+      },
+      (delta) => emit({ t: "text", delta }),
+    );
+  } catch (err) {
+    throw friendlyError(err);
+  }
+
+  if (result.blocked && !result.text && !result.raw) throw new HttpError(400, "I can't help with that request. Try rephrasing it.");
+
+  let text = result.text.trim();
+  let draft: FormDraft | undefined;
+  if (mode === "build" && result.raw && typeof result.raw === "object") {
+    const clean = sanitizeFormInput(result.raw, ALL_CAPABILITIES);
+    const fields = clean.fields
+      .filter((f) => f.type === "heading" || f.label.trim())
+      .map((f) => {
+        if (!hasOptions(f.type)) return { ...f, options: [] };
+        const opts = f.options.map((o) => o.trim()).filter(Boolean);
+        return { ...f, options: opts.length >= 2 ? opts : ["Option 1", "Option 2"] };
+      });
+    if (fields.length) draft = { title: clean.title, description: clean.description || undefined, fields };
+  }
+  if (mode === "build" && !draft && result.finishReason === FinishReason.MAX_TOKENS) {
+    text = "That form was too long to build in one go. Try asking for fewer questions, then add more.";
+  }
+  if (draft) {
+    const n = draft.fields.filter((f) => f.type !== "heading").length;
+    const summary = `“${draft.title}” has ${n} ${n === 1 ? "question" : "questions"}. Tell me what you'd like to change.`;
+    text = text ? `${text}\n\n${summary}` : `Here's ${summary}`;
+  }
+  if (!text) {
+    text =
+      mode === "chat"
+        ? "Sorry, I couldn't come up with an answer. Could you rephrase that?"
+        : "Sorry, I couldn't put that together. Could you tell me a bit more about what you want to collect?";
+  }
   return { text, draft };
 }

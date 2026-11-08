@@ -40,6 +40,30 @@ export async function saveTurn(uid: string, user: BuilderMessage, reply: Builder
   await conversations.doc(uid).set({ messages, draft, updatedAt: FieldValue.serverTimestamp() });
 }
 
+/** Everything the builder needs about this person, in ONE read (messages and the saved form). */
+export async function loadState(uid: string): Promise<{ messages: BuilderMessage[]; draft?: FormDraft }> {
+  const snap = await conversations.doc(uid).get();
+  if (!snap.exists) return { messages: [] };
+  const messages = Array.isArray(snap.get("messages")) ? (snap.get("messages") as BuilderMessage[]) : [];
+  const saved = snap.get("draft") as FormDraft | null | undefined;
+  return { messages, draft: saved ?? [...messages].reverse().find((m) => m.draft)?.draft };
+}
+
+/** Saves a turn and counts it, in one go, without re-reading what the caller already has. */
+export async function saveTurnFast(
+  uid: string,
+  state: { messages: BuilderMessage[]; draft?: FormDraft },
+  user: BuilderMessage,
+  reply: BuilderMessage,
+) {
+  const messages = JSON.parse(JSON.stringify([...state.messages, user, reply].slice(-30)));
+  const draft = JSON.parse(JSON.stringify(reply.draft ?? state.draft ?? null));
+  await Promise.all([
+    conversations.doc(uid).set({ messages, draft, updatedAt: FieldValue.serverTimestamp() }),
+    recordUse(uid),
+  ]);
+}
+
 export async function clearConversation(uid: string) {
   await conversations.doc(uid).delete();
 }

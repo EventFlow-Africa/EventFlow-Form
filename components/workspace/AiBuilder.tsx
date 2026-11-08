@@ -6,7 +6,8 @@ import { ArrowRight, ArrowUp, Hammer, Loader2, MessageSquare, Mic, RotateCcw, Sq
 import { TYPE_LABEL } from "@/lib/form-types";
 import { blobToWav16k } from "@/lib/audio-wav";
 import { notifyError, toast } from "@/lib/toast";
-import { createFormFromDraft, resetBuilder, sendBuilderMessage } from "@/lib/workspace-client";
+import { createFormFromDraft, resetBuilder } from "@/lib/workspace-client";
+import { streamBuilderMessage } from "@/lib/builder-stream";
 import type { BuilderConversation, BuilderMessage, FormDraft } from "@/lib/workspace-data";
 
 const MAX = 2000;
@@ -93,6 +94,8 @@ export default function AiBuilder({
   const [messages, setMessages] = useState<BuilderMessage[]>(initial.messages);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  // What the assistant is doing right now, and the words it has written so far.
+  const [live, setLive] = useState<{ status: string; text: string } | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [mode, setMode] = useState<BuilderMode>("build");
 
@@ -260,17 +263,33 @@ export default function AiBuilder({
     setMessages((m) => [...m, { id: userId, role: "user", text: message }]);
     setInput("");
     setBusy(true);
+    setLive({ status: mode === "chat" ? "Reading your question…" : "Reading your request…", text: "" });
 
+    let finished = false;
     try {
-      const { conversationId: cid, reply } = await sendBuilderMessage({ conversationId, message, mode });
-      setConversationId(cid);
-      setMessages((m) => [...m, reply]);
+      await streamBuilderMessage(
+        { message, mode },
+        {
+          status: (status) => setLive((l) => (l ? { ...l, status } : l)),
+          text: (delta) => setLive((l) => ({ status: "", text: (l?.text ?? "") + delta })),
+          done: ({ conversationId: cid, reply }) => {
+            finished = true;
+            setConversationId(cid);
+            setMessages((m) => [...m, reply]);
+            setLive(null);
+            setBusy(false);
+          },
+        },
+      );
     } catch (err) {
-      // Take the message back out of the chat and into the box, so nothing is lost and it can be sent again.
-      setMessages((m) => m.filter((x) => x.id !== userId));
-      setInput(message);
-      notifyError(err);
+      if (!finished) {
+        // Take the message back out of the chat and into the box, so nothing is lost and it can be sent again.
+        setMessages((m) => m.filter((x) => x.id !== userId));
+        setInput(message);
+        notifyError(err);
+      }
     } finally {
+      setLive(null);
       setBusy(false);
     }
   };
@@ -496,11 +515,15 @@ export default function AiBuilder({
             </li>
           ))}
 
-          {busy && (
+          {busy && live && (
             <li aria-live="polite">
-              <p className="inline-block rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-white px-5 py-3.5 text-base text-[#5b6478] shadow-sm">
-                {mode === "chat" ? "Thinking…" : "Working on your form…"}
-              </p>
+              <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-white px-5 py-4 shadow-sm">
+                {live.text && <p className="whitespace-pre-wrap text-base leading-relaxed text-[#0b1437]">{live.text}</p>}
+                <p className={`flex items-center gap-2 text-sm text-[#5b6478] ${live.text ? "mt-3" : ""}`}>
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                  {live.status || (mode === "chat" ? "Writing…" : "Putting your questions together…")}
+                </p>
+              </div>
             </li>
           )}
 

@@ -1,9 +1,20 @@
 import { NextResponse } from "next/server";
-import { askBuilder } from "@/lib/ai-builder";
+import { askBuilderStream } from "@/lib/ai-builder";
 import { authorize, failure } from "@/lib/api-auth";
-import { assertQuota, clearConversation, loadConversation, loadLatestDraft, recordUse, saveTurn } from "@/lib/builder-store";
+import { assertQuota, clearConversation, loadState, saveTurnFast } from "@/lib/builder-store";
+import { HttpError } from "@/lib/forms-store";
 import type { BuilderMessage } from "@/lib/workspace-data";
 
+// No `export const runtime / dynamic / maxDuration` here: cacheComponents is enabled.
+
+/**
+ * The reply is sent as it is written: one JSON object per line.
+ *   {"t":"status","text":"..."}   what is happening now
+ *   {"t":"text","delta":"..."}    more of the reply
+ *   {"t":"done","conversationId":"...","reply":{...}}
+ *   {"t":"error","message":"..."}
+ * The person sees the first words within a second, instead of waiting for the whole answer.
+ */
 export async function POST(request: Request) {
   const auth = await authorize(request, "editor");
   if ("error" in auth) return auth.error;
@@ -22,26 +33,59 @@ export async function POST(request: Request) {
   if (!message || message.length > 2000) {
     return NextResponse.json({ error: "Write a message between 1 and 2,000 characters." }, { status: 400 });
   }
-  // Anything other than "chat" is treated as "build" (the default).
   const mode = body.mode === "chat" ? "chat" : "build";
+  const uid = auth.userId;
 
-  try {
-    await assertQuota(auth.userId);
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (obj: unknown) => {
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(obj)}\n`));
+        } catch {
+          /* the person closed the page */
+        }
+      };
 
-    const conversation = await loadConversation(auth.userId);
-    // The saved form, so "change the title" still works after closing the tab and coming back.
-    const lastDraft = await loadLatestDraft(auth.userId);
-    const { text, draft } = await askBuilder({ history: conversation.messages, draft: lastDraft, message, mode });
+      try {
+        // The first line goes out straight away, so the screen reacts at once.
+        send({ t: "status", text: mode === "chat" ? "Reading your question…" : "Reading your request…" });
 
-    const userMessage: BuilderMessage = { id: crypto.randomUUID(), role: "user", text: message };
-    const reply: BuilderMessage = { id: crypto.randomUUID(), role: "assistant", text, ...(draft ? { draft } : {}) };
+        // Checking the daily limit and loading the saved chat happen at the same time.
+        const [, state] = await Promise.all([assertQuota(uid), loadState(uid)]);
 
-    await saveTurn(auth.userId, userMessage, reply);
-    await recordUse(auth.userId);
-    return NextResponse.json({ conversationId: auth.userId, reply });
-  } catch (err) {
-    return failure(err, "Something went wrong. Please try again.");
-  }
+        const { text, draft } = await askBuilderStream(
+          { history: state.messages, draft: state.draft, message, mode },
+          (e) => send(e),
+        );
+
+        const userMessage: BuilderMessage = { id: crypto.randomUUID(), role: "user", text: message };
+        const reply: BuilderMessage = { id: crypto.randomUUID(), role: "assistant", text, ...(draft ? { draft } : {}) };
+
+        // Show the finished form first; saving happens after, so it never makes the person wait.
+        send({ t: "done", conversationId: uid, reply });
+        await saveTurnFast(uid, state, userMessage, reply).catch((err) => console.error("[builder] couldn't save the chat:", err));
+      } catch (err) {
+        const message = err instanceof HttpError ? err.message : "Something went wrong. Please try again.";
+        if (!(err instanceof HttpError)) console.error("[builder] failed:", err);
+        send({ t: "error", message });
+      } finally {
+        try {
+          controller.close();
+        } catch {
+          /* already closed */
+        }
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-store, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
 }
 
 /** Start a new conversation. */

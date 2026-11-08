@@ -1,8 +1,9 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { authorize, failure } from "@/lib/api-auth";
 import { HttpError } from "@/lib/forms-store";
 import { assertVoiceQuota, recordVoiceUse } from "@/lib/builder-store";
+import { FALLBACK_MODEL, withThinking } from "@/lib/ai-builder";
 
 // No `export const runtime / dynamic / revalidate` here: cacheComponents is enabled.
 
@@ -51,26 +52,29 @@ export async function POST(request: NextRequest) {
     if (!apiKey) throw new HttpError(500, "Voice notes aren't available right now.");
 
     // Per-person daily cap (person, not workspace, like the chat messages).
-    await assertVoiceQuota(auth.userId);
+    // Checking the limit and reading the recording happen at the same time.
+    const [, buffer] = await Promise.all([assertVoiceQuota(auth.userId), file.arrayBuffer()]);
 
-    const data = Buffer.from(await file.arrayBuffer()).toString("base64");
+    const data = Buffer.from(buffer).toString("base64");
     const ai = new GoogleGenAI({ apiKey });
+    // Turning speech into text doesn't need a big model. The small, fast one is used unless GEMINI_VOICE_MODEL says otherwise.
     const res = await ai.models.generateContent({
-      model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+      model: process.env.GEMINI_VOICE_MODEL || FALLBACK_MODEL,
       contents: [
         {
           role: "user",
           parts: [{ text: "Transcribe this audio word for word." }, { inlineData: { mimeType, data } }],
         },
       ],
-      config: {
+      config: withThinking({
         systemInstruction: SYSTEM,
         temperature: 0, // no creative rewording
-      },
+        maxOutputTokens: 1024,
+      }),
     });
 
-    // The call has been made and billed, so count it even if the recording was silent.
-    await recordVoiceUse(auth.userId);
+    // The call has been made and billed, so count it even if the recording was silent. (Not waited for.)
+    after(() => recordVoiceUse(auth.userId).catch(() => {}));
 
     const text = (res.text ?? "").trim().slice(0, 2000);
     if (!text) throw new HttpError(422, "We couldn't hear anything in that recording. Please try again.");
