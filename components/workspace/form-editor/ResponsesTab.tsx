@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Inbox } from "lucide-react";
 import ResponsesAssistant from "./ResponsesAssistant";
+import AnswerValue from "./AnswerValue";
 import { optionsFor, type FormDoc, type FormField, type FormResponse, answerText, isComposite  } from "@/lib/form-types";
 
 const text = (v: string | string[] | undefined) => (Array.isArray(v) ? v.join(", ") : (v ?? ""));
@@ -55,7 +56,7 @@ function Summary({ field, responses }: { field: FormField; responses: FormRespon
           <ul className="mt-4 space-y-2">
             {answers.slice(0, 5).map((a, i) => (
               <li key={i} className="rounded-lg bg-[#f7f9fd] px-4 py-2.5 text-sm text-[#0b1437]">
-                {text(a)}
+                <AnswerValue type={field.type} value={text(a)} />
               </li>
             ))}
             {answers.length > 5 && <li className="text-sm text-[#5b6478]">+ {answers.length - 5} more in the Responses table</li>}
@@ -147,8 +148,8 @@ export default function ResponsesTab({ form, responses }: { form: FormDoc; respo
                       {new Date(r.submittedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
                     </td>
                     {fields.map((f) => (
-                      <td key={f.id} className="max-w-[18rem] px-5 py-4 text-[#0b1437]">
-                        {answerText(f, r.answers) || <span className="text-[#9aa3b5]">—</span>}
+                      <td key={f.id} className="max-w-[18rem] px-5 py-4 align-top text-[#0b1437]">
+                        <AnswerValue type={f.type} value={answerText(f, r.answers)} />
                       </td>
                     ))}
                   </tr>

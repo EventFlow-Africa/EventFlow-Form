@@ -17,6 +17,7 @@ export const BASE_TOKENS: Token[] = [
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const builtIn = (s: string) => norm(s).replace(/[ -]/g, "_");
+const loose = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const RESERVED = new Set(["name", "first_name", "middle_name", "last_name", "full_name", "form"]);
 
 /** The buttons to show in the editor: the basics plus one for each question on the form. */
@@ -73,7 +74,12 @@ export function renderTokens(text: string, ctx: { fields: FormField[]; answers: 
       case "form":
         return ctx.formTitle;
     }
-    const field = ctx.fields.find((f) => f.type !== "heading" && norm(f.label) === norm(raw));
+    const usable = ctx.fields.filter((f) => f.type !== "heading");
+    // Exact label first; then ignoring capitals, spaces and punctuation ("?", ":" ...), so a small
+    // edit to the question's wording doesn't blank the answer out.
+    const field =
+      usable.find((f) => norm(f.label) === norm(raw)) ??
+      usable.find((f) => loose(f.label) !== "" && loose(f.label) === loose(raw));
     return field ? answerText(field, ctx.answers) : "";
   });
 }

@@ -6,6 +6,7 @@ import { TEMPLATES } from "./email-templates";
 import { adminDb } from "./firebase-admin";
 import { answerText, type Answers, type FormDoc } from "./form-types";
 import { renderTokens } from "./email-tokens";
+import { downloadHref, fileLabel, isStoredFile, phoneHref, splitLinks } from "./linkify";
 import { capabilitiesFor, hasAutomations } from "./plans";
 import { getUserProfile } from "./user-profile";
 
@@ -119,6 +120,18 @@ export async function enqueueEmailsForResponse(input: {
   await batch.commit();
 }
 
+/** One answer as HTML, with links, emails, phone numbers and uploaded files made clickable. */
+function answerHtml(type: string, value: string): string {
+  const a = 'style="color:#14246b;font-weight:600"';
+  if (isStoredFile(value)) {
+    return `${esc(fileLabel(value))} &nbsp;<a ${a} href="${esc(value)}">Open</a> &middot; <a ${a} href="${esc(downloadHref(value))}">Download</a>`;
+  }
+  if (type === "tel" && phoneHref(value)) return `<a ${a} href="${esc(phoneHref(value))}">${esc(value)}</a>`;
+  return splitLinks(value)
+    .map((p) => (p.type === "text" ? esc(p.text).replace(/\n/g, "<br>") : `<a ${a} href="${esc(p.href)}">${esc(p.text)}</a>`))
+    .join("");
+}
+
 /** Emails the form's owner (or the people they chose) when someone submits. Off unless the owner switched it on. */
 export async function enqueueOwnerNotification(input: { workspaceId: string; form: FormDoc; responseId: string; answers: Answers }) {
   if (!isEmailConfigured()) return;
@@ -126,19 +139,30 @@ export async function enqueueOwnerNotification(input: { workspaceId: string; for
   const n = form.notifications;
   if (!n?.enabled || !n.emails?.length) return;
 
-  const lines = form.fields
+  const answered = form.fields
     .filter((f) => f.type !== "heading")
     .flatMap((f) => {
       const v = answerText(f, answers);
-      return v ? [`${f.label || "Question"}: ${v}`] : [];
+      return v ? [{ label: f.label || "Question", type: f.type, v }] : [];
     });
+  const lines = answered.map((x) => `${x.label}: ${x.v}`);
+  const responsesUrl = `${appUrl()}/dashboard/forms/${form.id}?tab=responses`;
+  const bodyHtml =
+    `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#0b1437">` +
+    `<p style="margin:0 0 16px">Someone just filled in &ldquo;${esc(form.title || "your form")}&rdquo;.</p>` +
+    (answered.length
+      ? answered
+          .map((x) => `<p style="margin:0 0 12px"><span style="color:#5b6478;font-size:13px">${esc(x.label)}</span><br>${answerHtml(x.type, x.v)}</p>`)
+          .join("")
+      : "<p>(They left every question empty.)</p>") +
+    `<p style="margin:24px 0 0"><a href="${esc(responsesUrl)}" style="display:inline-block;background:#14246b;color:#fff;text-decoration:none;padding:10px 18px;border-radius:10px;font-weight:600">See all responses</a></p></div>`;
   const title = form.title || "your form";
   const body = [
     `Someone just filled in "${title}".`,
     "",
     ...(lines.length ? lines : ["(They left every question empty.)"]),
     "",
-    `See all responses: ${appUrl()}/dashboard/forms/${form.id}?tab=responses`,
+    `See all responses: ${responsesUrl}`,
   ]
     .join("\n")
     .slice(0, 9000);
@@ -159,6 +183,7 @@ export async function enqueueOwnerNotification(input: { workspaceId: string; for
       recipients,
       subject: `New response: ${title}`.slice(0, 200),
       body,
+      bodyHtml: bodyHtml.slice(0, 30000),
       replyTo,
       kind: "owner-notice",
       attempts: 0,
@@ -284,7 +309,10 @@ export async function processDueEmails(limit = 20) {
     const { text, html } = notice
       ? {
           text: String(job.body),
-          html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#0b1437">${esc(String(job.body)).replace(/\n/g, "<br>")}</div>`,
+          html:
+            typeof job.bodyHtml === "string" && job.bodyHtml
+              ? job.bodyHtml
+              : `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#0b1437">${esc(String(job.body)).replace(/\n/g, "<br>")}</div>`,
         }
       : build(render(String(job.body), vars), vars.form, pageUrl);
 
