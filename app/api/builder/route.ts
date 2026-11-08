@@ -35,6 +35,7 @@ export async function POST(request: Request) {
   }
   const mode = body.mode === "chat" ? "chat" : "build";
   const uid = auth.userId;
+  const t0 = Date.now();
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -53,6 +54,7 @@ export async function POST(request: Request) {
 
         // Checking the daily limit and loading the saved chat happen at the same time.
         const [, state] = await Promise.all([assertQuota(uid), loadState(uid)]);
+        console.log(`[builder] limit check and chat loaded in ${Date.now() - t0} ms`);
 
         const { text, draft } = await askBuilderStream(
           { history: state.messages, draft: state.draft, message, mode },
@@ -63,6 +65,7 @@ export async function POST(request: Request) {
         const reply: BuilderMessage = { id: crypto.randomUUID(), role: "assistant", text, ...(draft ? { draft } : {}) };
 
         // Show the finished form first; saving happens after, so it never makes the person wait.
+        console.log(`[builder] reply ready after ${Date.now() - t0} ms`);
         send({ t: "done", conversationId: uid, reply });
         await saveTurnFast(uid, state, userMessage, reply).catch((err) => console.error("[builder] couldn't save the chat:", err));
       } catch (err) {

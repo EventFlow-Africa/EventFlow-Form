@@ -278,13 +278,31 @@ async function streamWithFallback(
   let lastError: unknown;
   for (let i = 0; i < attempts.length; i++) {
     let started = false;
+    // If Google sends nothing for 12 seconds, give up on this model and move to the fast backup.
+    const ctrl = new AbortController();
+    let timedOut = false;
+    let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, 12_000);
+    const total = setTimeout(() => ctrl.abort(), 90_000);
+    const t0 = Date.now();
     try {
-      const stream = await ai.models.generateContentStream({ ...params, config: withThinking(params.config ?? {}), model: attempts[i] });
+      const stream = await ai.models.generateContentStream({
+        ...params,
+        config: { ...withThinking(params.config ?? {}), abortSignal: ctrl.signal },
+        model: attempts[i],
+      });
       let text = "";
       let raw: unknown;
       let finishReason: FinishReason | undefined;
       let blocked = false;
       for await (const chunk of stream) {
+        if (timer) {
+          console.log(`[builder] first reply from ${attempts[i]} after ${Date.now() - t0} ms`);
+          clearTimeout(timer);
+          timer = undefined;
+        }
         const cand = chunk.candidates?.[0];
         if (!cand && chunk.promptFeedback?.blockReason) blocked = true;
         if (cand?.finishReason) finishReason = cand.finishReason;
@@ -297,9 +315,19 @@ async function streamWithFallback(
           }
         }
       }
+      clearTimeout(total);
       return { text, raw, finishReason, blocked };
     } catch (err) {
       lastError = err;
+      if (timer) clearTimeout(timer);
+      clearTimeout(total);
+      if (timedOut && !started) {
+        console.error(`[builder] ${attempts[i]} gave no reply in 12 s. Switching to ${FALLBACK_MODEL}.`);
+        if (i < attempts.length - 1) {
+          i = attempts.length - 2; // next attempt is the backup model
+          continue;
+        }
+      }
       if (started) throw err;
       if (rejectedThinking(err)) {
         i--;
