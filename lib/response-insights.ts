@@ -17,6 +17,7 @@ Rules:
 - You can only read. You cannot change or delete the form or its responses.
 - Write short, clear, friendly plain text for a busy event organiser. No markdown symbols such as ** or #. A simple list with "-" at the start of each line is fine.
 - Use the totals and counts for numbers. If you only read part of the responses, say so when it matters.
+- When you mention a link, a website, an email address or an uploaded file, write it in full exactly as it appears in the data, so the person can click it. Never shorten or change it.
 - If asked to draft a message (for example a thank-you), write it ready to copy.`;
 
 const isChoice = (f: FormField) => hasOptions(f.type) || f.type === "yesno";

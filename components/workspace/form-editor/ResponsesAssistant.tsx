@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { notifyError } from "@/lib/toast";
+import { fileLabel, isStoredFile, splitLinks } from "@/lib/linkify";
 
 type Msg = { id: string; role: "user" | "assistant"; text: string };
 
@@ -12,6 +13,28 @@ const SUGGESTIONS = [
   "Who registered this week?",
   "Write a thank-you message for everyone who registered",
 ];
+
+/** The AI's words, with links, email addresses and uploaded files made clickable. */
+function Linked({ text }: { text: string }) {
+  const cls = "font-medium text-[#14246b] underline underline-offset-2 break-all";
+  return (
+    <>
+      {splitLinks(text).map((p, i) =>
+        p.type === "text" ? (
+          <span key={i}>{p.text}</span>
+        ) : p.type === "email" ? (
+          <a key={i} href={p.href} className={cls}>
+            {p.text}
+          </a>
+        ) : (
+          <a key={i} href={p.href} target="_blank" rel="noopener noreferrer" className={cls}>
+            {isStoredFile(p.href) ? `Open file (${fileLabel(p.href)})` : p.text}
+          </a>
+        ),
+      )}
+    </>
+  );
+}
 
 /** A floating "Ask AI" helper for one form's responses. It only reads, it never changes anything. */
 export default function ResponsesAssistant({ formId }: { formId: string }) {
@@ -182,7 +205,7 @@ export default function ResponsesAssistant({ formId }: { formId: string }) {
             </p>
           ) : (
             <p key={m.id} className="max-w-[92%] whitespace-pre-wrap rounded-2xl rounded-bl-md bg-[#f1f4fa] px-4 py-3 text-sm leading-relaxed text-[#0b1437]">
-              {m.text}
+              <Linked text={m.text} />
             </p>
           ),
         )}
