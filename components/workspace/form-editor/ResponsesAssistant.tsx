@@ -374,7 +374,7 @@ export default function ResponsesAssistant({ formId }: { formId: string }) {
           </button>
         </div>
         <p className="mt-2 text-xs text-[#5b6478]">
-          Your responses are sent to Google&apos;s Gemini AI to answer. It can only read them. Check important details yourself.
+          EventFlow AI can make mistakes sometimes. Check important details yourself.
         </p>
       </form>
     </section>
