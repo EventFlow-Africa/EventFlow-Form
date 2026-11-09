@@ -291,7 +291,7 @@ export type BuilderEvent =
   | { t: "field"; type: string; label: string };
 
 /** Chat is answered by the small, fast model. Set GEMINI_CHAT_MODEL to change that. */
-const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || FALLBACK_MODEL;
+export const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || FALLBACK_MODEL;
 
 /**
  * Reads the form as it is written, one line at a time, so questions can appear on screen while the rest is still coming.
@@ -348,7 +348,7 @@ class FormLines {
 }
 
 /** Asks Gemini and passes the text on as it arrives. Retries or switches model only if nothing was shown yet. */
-async function streamWithFallback(
+export async function streamWithFallback(
   ai: GoogleGenAI,
   params: Omit<GenerateContentParameters, "model">,
   onText: (delta: string) => void,

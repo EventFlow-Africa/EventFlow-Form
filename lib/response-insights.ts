@@ -1,11 +1,11 @@
 import { GoogleGenAI, type Content } from "@google/genai";
 import { answerText, hasOptions, optionsFor, type FormDoc, type FormField, type FormResponse } from "./form-types";
-import { friendlyError, generateWithFallback } from "./ai-builder";
+import { CHAT_MODEL, friendlyError, streamWithFallback } from "./ai-builder";
 import { HttpError } from "./forms-store";
 
 /** How many of the newest responses the AI reads in full. Totals and counts always cover every response. */
-export const MAX_RESPONSES_READ = 300;
-const MAX_ANSWER_CHARS = 200;
+export const MAX_RESPONSES_READ = 150;
+const MAX_ANSWER_CHARS = 140;
 
 export type InsightMessage = { role: "user" | "assistant"; text: string };
 
@@ -66,12 +66,11 @@ export function buildContext(form: FormDoc, responses: FormResponse[]): string {
   return lines.join("\n");
 }
 
-export async function askAboutResponses(input: {
-  form: FormDoc;
-  responses: FormResponse[];
-  history: InsightMessage[];
-  question: string;
-}): Promise<string> {
+/** Answers a question about the responses, passing the words on as they are written. */
+export async function askAboutResponses(
+  input: { form: FormDoc; responses: FormResponse[]; history: InsightMessage[]; question: string },
+  onText: (delta: string) => void = () => {},
+): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     console.error("[insights] GEMINI_API_KEY is not set");
@@ -80,11 +79,11 @@ export async function askAboutResponses(input: {
   const ai = new GoogleGenAI({ apiKey });
 
   const contents: Content[] = [];
-  for (const m of input.history.slice(-8)) {
+  for (const m of input.history.slice(-6)) {
     const role = m.role === "assistant" ? "model" : "user";
     if (!contents.length && role !== "user") continue;
     if (contents.length && contents[contents.length - 1].role === role) continue;
-    contents.push({ role, parts: [{ text: m.text.slice(0, 2000) }] });
+    contents.push({ role, parts: [{ text: m.text.slice(0, 1500) }] });
   }
   while (contents.length && contents[contents.length - 1].role === "user") contents.pop();
 
@@ -95,15 +94,14 @@ export async function askAboutResponses(input: {
   });
 
   try {
-    const res = await generateWithFallback(ai, {
-      contents,
-      config: { systemInstruction: SYSTEM, maxOutputTokens: 2048 },
-    });
-    const text = (res.candidates?.[0]?.content?.parts ?? [])
-      .filter((p) => typeof p.text === "string" && !p.thought)
-      .map((p) => p.text)
-      .join("")
-      .trim();
+    // The small, fast model reads the responses, and the answer is shown as it is written.
+    const res = await streamWithFallback(
+      ai,
+      { contents, config: { systemInstruction: SYSTEM, maxOutputTokens: 1500 } },
+      onText,
+      CHAT_MODEL,
+    );
+    const text = res.text.trim();
     if (!text) throw new HttpError(502, "The AI couldn't answer that. Try asking it another way.");
     return text;
   } catch (err) {

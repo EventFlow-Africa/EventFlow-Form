@@ -41,21 +41,67 @@ export default function ResponsesAssistant({ formId }: { formId: string }) {
     if (!question || busy) return;
     const userMsg: Msg = { id: crypto.randomUUID(), role: "user", text: question };
     const history = messages.map(({ role, text }) => ({ role, text }));
+    const replyId = crypto.randomUUID();
     setMessages((m) => [...m, userMsg]);
     setInput("");
     setBusy(true);
+    let started = false;
     try {
       const res = await fetch(`/api/forms/${formId}/insights`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, history }),
       });
-      const data = (await res.json().catch(() => ({}))) as { answer?: string; error?: string };
-      if (!res.ok || !data.answer) throw new Error(data.error || "Something went wrong. Please try again.");
-      setMessages((m) => [...m, { id: crypto.randomUUID(), role: "assistant", text: data.answer! }]);
+      if (!res.ok || !res.body) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error || "Something went wrong. Please try again.");
+      }
+
+      // The answer arrives in pieces, and is shown as it is written.
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let final = "";
+      const handle = (line: string) => {
+        if (!line.trim()) return;
+        let ev: { t?: string; delta?: string; answer?: string; message?: string };
+        try {
+          ev = JSON.parse(line);
+        } catch {
+          return;
+        }
+        if (ev.t === "text" && ev.delta) {
+          const delta = ev.delta;
+          if (!started) {
+            started = true;
+            setMessages((m) => [...m, { id: replyId, role: "assistant", text: delta }]);
+          } else {
+            setMessages((m) => m.map((x) => (x.id === replyId ? { ...x, text: x.text + delta } : x)));
+          }
+        } else if (ev.t === "done" && ev.answer) {
+          final = ev.answer;
+        } else if (ev.t === "error") {
+          throw new Error(ev.message || "Something went wrong. Please try again.");
+        }
+      };
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (value) {
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          lines.forEach(handle);
+        }
+        if (done) break;
+      }
+      handle(buffer);
+      if (!final) throw new Error("The reply was cut short. Please try again.");
+      // Make sure the finished answer is exactly what is shown.
+      if (started) setMessages((m) => m.map((x) => (x.id === replyId ? { ...x, text: final } : x)));
+      else setMessages((m) => [...m, { id: replyId, role: "assistant", text: final }]);
     } catch (err) {
       // Give the question back so nothing is lost.
-      setMessages((m) => m.filter((x) => x.id !== userMsg.id));
+      setMessages((m) => m.filter((x) => x.id !== userMsg.id && x.id !== replyId));
       setInput(question);
       notifyError(err);
     } finally {
@@ -141,7 +187,7 @@ export default function ResponsesAssistant({ formId }: { formId: string }) {
           ),
         )}
 
-        {busy && (
+        {busy && messages[messages.length - 1]?.role !== "assistant" && (
           <p className="flex items-center gap-2 text-sm text-[#5b6478]" aria-live="polite">
             <Loader2 className="size-4 animate-spin" aria-hidden /> Reading your responses…
           </p>
@@ -185,6 +231,9 @@ export default function ResponsesAssistant({ formId }: { formId: string }) {
             <ArrowUp className="size-5" />
           </button>
         </div>
+        <p className="mt-2 text-xs text-[#5b6478]">
+          Your responses are sent to Google&apos;s Gemini AI to answer. It can only read them. Check important details yourself.
+        </p>
       </form>
     </section>
   );
