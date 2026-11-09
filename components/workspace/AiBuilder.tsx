@@ -95,7 +95,7 @@ export default function AiBuilder({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   // What the assistant is doing right now, and the words it has written so far.
-  const [live, setLive] = useState<{ status: string; text: string } | null>(null);
+  const [live, setLive] = useState<{ status: string; text: string; title: string; fields: { type: string; label: string }[] } | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [mode, setMode] = useState<BuilderMode>("build");
 
@@ -263,7 +263,7 @@ export default function AiBuilder({
     setMessages((m) => [...m, { id: userId, role: "user", text: message }]);
     setInput("");
     setBusy(true);
-    setLive({ status: mode === "chat" ? "Reading your question…" : "Reading your request…", text: "" });
+    setLive({ status: mode === "chat" ? "Reading your question…" : "Reading your request…", text: "", title: "", fields: [] });
 
     let finished = false;
     try {
@@ -271,7 +271,9 @@ export default function AiBuilder({
         { message, mode },
         {
           status: (status) => setLive((l) => (l ? { ...l, status } : l)),
-          text: (delta) => setLive((l) => ({ status: "", text: (l?.text ?? "") + delta })),
+          text: (delta) => setLive((l) => (l ? { ...l, status: "", text: l.text + delta } : l)),
+          title: (title) => setLive((l) => (l ? { ...l, title } : l)),
+          field: (f) => setLive((l) => (l ? { ...l, status: "", fields: [...l.fields, f] } : l)),
           done: ({ conversationId: cid, reply }) => {
             finished = true;
             setConversationId(cid);
@@ -519,9 +521,24 @@ export default function AiBuilder({
             <li aria-live="polite">
               <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-[#e3e8f0] bg-white px-5 py-4 shadow-sm">
                 {live.text && <p className="whitespace-pre-wrap text-base leading-relaxed text-[#0b1437]">{live.text}</p>}
-                <p className={`flex items-center gap-2 text-sm text-[#5b6478] ${live.text ? "mt-3" : ""}`}>
+                {live.fields.length > 0 && (
+                  <div className="mt-4 rounded-xl border border-[#e3e8f0] bg-[#f7f9fd] p-4">
+                    {live.title && <p className="text-base font-semibold text-[#0b1437]">{live.title}</p>}
+                    <ul className="mt-3 divide-y divide-[#e3e8f0] rounded-lg border border-[#e3e8f0] bg-white">
+                      {live.fields.map((f, i) => (
+                        <li key={i} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                          <span className="text-[#0b1437]">{f.label}</span>
+                          <span className="shrink-0 rounded-full bg-[#edf1f8] px-2.5 py-1 text-xs text-[#5b6478]">
+                            {TYPE_LABEL[f.type as keyof typeof TYPE_LABEL] ?? f.type}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <p className={`flex items-center gap-2 text-sm text-[#5b6478] ${live.text || live.fields.length ? "mt-3" : ""}`}>
                   <Loader2 className="size-4 animate-spin" aria-hidden />
-                  {live.status || (mode === "chat" ? "Writing…" : "Putting your questions together…")}
+                  {live.status || (mode === "chat" ? "Writing…" : live.fields.length ? "Adding more questions…" : "Putting your questions together…")}
                 </p>
               </div>
             </li>

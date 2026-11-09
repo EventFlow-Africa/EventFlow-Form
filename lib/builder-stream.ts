@@ -10,6 +10,9 @@ export async function streamBuilderMessage(
   on: {
     status?: (text: string) => void;
     text?: (delta: string) => void;
+    /** The form's title, then each question, as they are written. */
+    title?: (title: string) => void;
+    field?: (f: { type: string; label: string }) => void;
     /** The finished reply. Called the moment it arrives, before saving has finished. */
     done?: (result: { conversationId: string; reply: BuilderMessage }) => void;
   },
@@ -33,7 +36,7 @@ export async function streamBuilderMessage(
 
   const handle = (line: string) => {
     if (!line.trim()) return;
-    let ev: { t?: string; text?: string; delta?: string; message?: string; conversationId?: string; reply?: BuilderMessage };
+    let ev: { t?: string; text?: string; delta?: string; title?: string; type?: string; label?: string; message?: string; conversationId?: string; reply?: BuilderMessage };
     try {
       ev = JSON.parse(line);
     } catch {
@@ -41,6 +44,8 @@ export async function streamBuilderMessage(
     }
     if (ev.t === "status" && ev.text) on.status?.(ev.text);
     else if (ev.t === "text" && ev.delta) on.text?.(ev.delta);
+    else if (ev.t === "title" && ev.title) on.title?.(ev.title);
+    else if (ev.t === "field" && ev.label) on.field?.({ type: ev.type ?? "text", label: ev.label });
     else if (ev.t === "error") throw new Error(ev.message || "Something went wrong. Please try again.");
     else if (ev.t === "done" && ev.reply && ev.conversationId) {
       result.value = { conversationId: ev.conversationId, reply: ev.reply };

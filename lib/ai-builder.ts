@@ -101,7 +101,25 @@ Never ask people to type card numbers, card expiry dates, CVV codes, PINs, one-t
 const CHAT_RULES = `
 The person is in Chat mode. Never build or change the form in this mode. Answer their question, give advice or talk through their ideas, using the current form for reference if one is shown. If they ask you to create or change the form, tell them in one short sentence to switch to Build mode (the Build / Chat switch above the message box) and ask again. If they ask about collecting card numbers, CVV codes, PINs or passwords in a form, explain briefly that it isn't safe and suggest collecting a payment reference instead.`;
 
+/** The streamed build: the form is written as plain lines, so questions can appear one by one. */
+const STREAM_FORMAT = `
+
+OUTPUT FORMAT when you build or change a form (follow it exactly, no code fences, no extra text):
+Line 1: one short, friendly sentence (under 20 words) saying what you are building or changing.
+Then: TITLE: <the form's title>
+Then optionally: DESCRIPTION: <one short sentence>
+Then ONE line per question or section heading, each starting with "Q: " followed by a compact JSON object on that same line:
+Q: {"type":"text","label":"Full name","required":true}
+Allowed keys: type, label, required (true or false), and ONLY when really needed: description, placeholder, options (an array, for single, multiple and dropdown).
+Always write the complete form (every question), also when changing it. Write nothing after the last Q line.
+If the person is only asking a question, or you need one detail first, just answer in plain text and write no TITLE or Q lines.`;
+
 const systemFor = (mode: BuilderMode) => `${BASE}\n${mode === "chat" ? CHAT_RULES : BUILD_RULES}`;
+// For the streamed build, the "call build_form" paragraph is replaced by the line format below.
+const systemForStream = (mode: BuilderMode) =>
+  mode === "chat"
+    ? systemFor(mode)
+    : `${BASE}\n${BUILD_RULES.replace(/How to build:[\s\S]*?just answer it\./, "")}${STREAM_FORMAT}`;
 
 export const BUILD_FORM: FunctionDeclaration = {
   name: "build_form",
@@ -266,15 +284,77 @@ export async function askBuilder(input: {
 
 /* ---------- streaming: the person sees the reply as it is written ---------- */
 
-export type BuilderEvent = { t: "status"; text: string } | { t: "text"; delta: string };
+export type BuilderEvent =
+  | { t: "status"; text: string }
+  | { t: "text"; delta: string }
+  | { t: "title"; title: string }
+  | { t: "field"; type: string; label: string };
+
+/** Chat is answered by the small, fast model. Set GEMINI_CHAT_MODEL to change that. */
+const CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || FALLBACK_MODEL;
+
+/**
+ * Reads the form as it is written, one line at a time, so questions can appear on screen while the rest is still coming.
+ *   TITLE: ...      DESCRIPTION: ...      Q: {"type":"text","label":"Full name","required":true}
+ * Anything before the first of those lines is the short sentence for the person.
+ */
+class FormLines {
+  intro = "";
+  title = "";
+  description = "";
+  fields: unknown[] = [];
+  private buf = "";
+  private seenForm = false;
+  constructor(private emit: (e: BuilderEvent) => void) {}
+
+  feed(delta: string) {
+    this.buf += delta;
+    let nl: number;
+    while ((nl = this.buf.indexOf("\n")) >= 0) {
+      this.line(this.buf.slice(0, nl));
+      this.buf = this.buf.slice(nl + 1);
+    }
+  }
+  finish() {
+    if (this.buf.trim()) this.line(this.buf);
+    this.buf = "";
+  }
+  private line(raw: string) {
+    const line = raw.replace(/^[\s`*]+/, "").replace(/`+$/, "").trim();
+    if (!line) return;
+    if (/^TITLE:/i.test(line)) {
+      this.seenForm = true;
+      this.title = line.slice(6).trim();
+      if (this.title) this.emit({ t: "title", title: this.title });
+    } else if (/^DESCRIPTION:/i.test(line)) {
+      this.seenForm = true;
+      this.description = line.slice(12).trim();
+    } else if (/^Q:/i.test(line)) {
+      this.seenForm = true;
+      try {
+        const f = JSON.parse(line.slice(2).trim()) as Record<string, unknown>;
+        if (f && typeof f === "object" && typeof f.label === "string" && FIELD_TYPES.includes(f.type as FieldType)) {
+          this.fields.push(f);
+          this.emit({ t: "field", type: String(f.type), label: f.label });
+        }
+      } catch {
+        /* a half-written line: skipped */
+      }
+    } else if (!this.seenForm) {
+      this.intro += `${this.intro ? "\n" : ""}${line}`;
+      this.emit({ t: "text", delta: `${this.intro.includes("\n") ? "\n" : ""}${line}` });
+    }
+  }
+}
 
 /** Asks Gemini and passes the text on as it arrives. Retries or switches model only if nothing was shown yet. */
 async function streamWithFallback(
   ai: GoogleGenAI,
   params: Omit<GenerateContentParameters, "model">,
   onText: (delta: string) => void,
+  primary: string = MODEL,
 ) {
-  const attempts: string[] = [MODEL, MODEL, FALLBACK_MODEL];
+  const attempts: string[] = [primary, primary, FALLBACK_MODEL];
   let lastError: unknown;
   for (let i = 0; i < attempts.length; i++) {
     let started = false;
@@ -354,45 +434,38 @@ export async function askBuilderStream(
   const ai = new GoogleGenAI({ apiKey });
 
   const contents: Content[] = [];
-  for (const m of input.history.slice(-10)) {
+  for (const m of input.history.slice(-8)) {
     const role = m.role === "assistant" ? "model" : "user";
     if (!contents.length && role !== "user") continue;
     if (contents.length && contents[contents.length - 1].role === role) continue;
-    contents.push({ role, parts: [{ text: m.text }] });
+    contents.push({ role, parts: [{ text: m.text.slice(0, 1500) }] });
   }
   while (contents.length && contents[contents.length - 1].role === "user") contents.pop();
   const context = input.draft ? `Current form (JSON):\n${JSON.stringify(compact(input.draft))}\n\n` : "";
   contents.push({ role: "user", parts: [{ text: `${context}${input.message}` }] });
 
+  const lines = new FormLines(emit);
   let result: Awaited<ReturnType<typeof streamWithFallback>>;
   try {
     result = await streamWithFallback(
       ai,
-      {
-        contents,
-        config: {
-          systemInstruction: systemFor(mode),
-          maxOutputTokens: 8192,
-          ...(mode === "build"
-            ? {
-                tools: [{ functionDeclarations: [BUILD_FORM] }],
-                toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.AUTO } },
-              }
-            : {}),
-        },
-      },
-      (delta) => emit({ t: "text", delta }),
+      { contents, config: { systemInstruction: systemForStream(mode), maxOutputTokens: mode === "chat" ? 1500 : 6000 } },
+      // Chat words go straight to the screen. A form is read line by line (see FormLines).
+      (delta) => (mode === "chat" ? emit({ t: "text", delta }) : lines.feed(delta)),
+      mode === "chat" ? CHAT_MODEL : MODEL,
     );
   } catch (err) {
     throw friendlyError(err);
   }
+  if (mode === "build") lines.finish();
 
-  if (result.blocked && !result.text && !result.raw) throw new HttpError(400, "I can't help with that request. Try rephrasing it.");
+  if (result.blocked && !result.text) throw new HttpError(400, "I can't help with that request. Try rephrasing it.");
 
-  let text = result.text.trim();
+  let text = mode === "chat" ? result.text.trim() : lines.intro.trim();
   let draft: FormDraft | undefined;
-  if (mode === "build" && result.raw && typeof result.raw === "object") {
-    const clean = sanitizeFormInput(result.raw, ALL_CAPABILITIES);
+  if (mode === "build" && lines.fields.length) {
+    // Never trust the AI's output: clean it with the same rules as the editor.
+    const clean = sanitizeFormInput({ title: lines.title, description: lines.description, fields: lines.fields }, ALL_CAPABILITIES);
     const fields = clean.fields
       .filter((f) => f.type === "heading" || f.label.trim())
       .map((f) => {
@@ -411,10 +484,10 @@ export async function askBuilderStream(
     text = text ? `${text}\n\n${summary}` : `Here's ${summary}`;
   }
   if (!text) {
-    text =
-      mode === "chat"
-        ? "Sorry, I couldn't come up with an answer. Could you rephrase that?"
-        : "Sorry, I couldn't put that together. Could you tell me a bit more about what you want to collect?";
+    // The model answered a question in build mode without building: show what it said.
+    text = mode === "build" && result.text.trim() ? result.text.trim() : mode === "chat"
+      ? "Sorry, I couldn't come up with an answer. Could you rephrase that?"
+      : "Sorry, I couldn't put that together. Could you tell me a bit more about what you want to collect?";
   }
   return { text, draft };
 }
