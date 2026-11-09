@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
-import { notifyError } from "@/lib/toast";
+import { ArrowUp, Check, Copy, Download, Loader2, RotateCcw, Sparkles, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { notifyError, toast } from "@/lib/toast";
 import { fileLabel, isStoredFile, splitLinks } from "@/lib/linkify";
 
 type Msg = { id: string; role: "user" | "assistant"; text: string };
@@ -36,12 +36,100 @@ function Linked({ text }: { text: string }) {
   );
 }
 
+/** Copy, download as PDF, and thumbs up / down, shown under each finished answer. */
+function AnswerActions({
+  formId,
+  question,
+  answer,
+  rating,
+  onRate,
+}: {
+  formId: string;
+  question: string;
+  answer: string;
+  rating?: "up" | "down";
+  onRate: (r: "up" | "down") => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const btn =
+    "grid size-8 place-items-center rounded-lg text-[#5b6478] transition hover:bg-[#e3e8f0] hover:text-[#0b1437] disabled:opacity-50";
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(answer);
+    } catch {
+      // Older browsers: copy through a hidden box.
+      const box = document.createElement("textarea");
+      box.value = answer;
+      box.style.position = "fixed";
+      box.style.opacity = "0";
+      document.body.appendChild(box);
+      box.select();
+      document.execCommand("copy");
+      box.remove();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const exportPdf = async () => {
+    if (exporting) return;
+    setExporting(true);
+    // Open the tab now (browsers block pop-ups opened later), fill it when the page is ready.
+    const win = window.open("", "_blank");
+    try {
+      const res = await fetch(`/api/forms/${formId}/insights/export`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, answer }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error || "Couldn't create the PDF. Please try again.");
+      }
+      const html = await res.text();
+      if (win) {
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+      } else {
+        const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+        window.location.assign(url);
+      }
+    } catch (err) {
+      win?.close();
+      notifyError(err, "Couldn't create the PDF. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <div className="mt-1 flex items-center gap-0.5" role="group" aria-label="Answer actions">
+      <button type="button" onClick={copy} className={btn} aria-label="Copy answer" title="Copy">
+        {copied ? <Check className="size-4 text-green-600" /> : <Copy className="size-4" />}
+      </button>
+      <button type="button" onClick={exportPdf} disabled={exporting} className={btn} aria-label="Download as PDF" title="Download as PDF">
+        {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+      </button>
+      <button type="button" onClick={() => onRate("up")} className={btn} aria-label="Good answer" aria-pressed={rating === "up"} title="Good answer">
+        <ThumbsUp className={`size-4 ${rating === "up" ? "fill-[#14246b] text-[#14246b]" : ""}`} />
+      </button>
+      <button type="button" onClick={() => onRate("down")} className={btn} aria-label="Not helpful" aria-pressed={rating === "down"} title="Not helpful">
+        <ThumbsDown className={`size-4 ${rating === "down" ? "fill-[#14246b] text-[#14246b]" : ""}`} />
+      </button>
+    </div>
+  );
+}
+
 /** A floating "Ask AI" helper for one form's responses. It only reads, it never changes anything. */
 export default function ResponsesAssistant({ formId }: { formId: string }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [ratings, setRatings] = useState<Record<string, "up" | "down">>({});
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -58,6 +146,26 @@ export default function ResponsesAssistant({ formId }: { formId: string }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
+
+  const rate = async (m: Msg, question: string, rating: "up" | "down") => {
+    if (ratings[m.id] === rating) return;
+    setRatings((r) => ({ ...r, [m.id]: rating }));
+    try {
+      const res = await fetch(`/api/forms/${formId}/insights/feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating, question, answer: m.text }),
+      });
+      if (!res.ok) throw new Error();
+      toast.success("Thanks for your feedback.");
+    } catch {
+      setRatings((r) => {
+        const { [m.id]: _drop, ...rest } = r;
+        return rest;
+      });
+      toast.error("Couldn't send your feedback. Please try again.");
+    }
+  };
 
   const ask = async (raw: string) => {
     const question = raw.trim();
@@ -198,15 +306,26 @@ export default function ResponsesAssistant({ formId }: { formId: string }) {
           </div>
         )}
 
-        {messages.map((m) =>
+        {messages.map((m, idx) =>
           m.role === "user" ? (
             <p key={m.id} className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-[#14246b] px-4 py-2.5 text-sm text-white">
               {m.text}
             </p>
           ) : (
-            <p key={m.id} className="max-w-[92%] whitespace-pre-wrap rounded-2xl rounded-bl-md bg-[#f1f4fa] px-4 py-3 text-sm leading-relaxed text-[#0b1437]">
-              <Linked text={m.text} />
-            </p>
+            <div key={m.id} className="max-w-[92%]">
+              <p className="whitespace-pre-wrap rounded-2xl rounded-bl-md bg-[#f1f4fa] px-4 py-3 text-sm leading-relaxed text-[#0b1437]">
+                <Linked text={m.text} />
+              </p>
+              {!(busy && idx === messages.length - 1) && (
+                <AnswerActions
+                  formId={formId}
+                  question={[...messages.slice(0, idx)].reverse().find((x) => x.role === "user")?.text ?? ""}
+                  answer={m.text}
+                  rating={ratings[m.id]}
+                  onRate={(r) => rate(m, [...messages.slice(0, idx)].reverse().find((x) => x.role === "user")?.text ?? "", r)}
+                />
+              )}
+            </div>
           ),
         )}
 
@@ -255,7 +374,7 @@ export default function ResponsesAssistant({ formId }: { formId: string }) {
           </button>
         </div>
         <p className="mt-2 text-xs text-[#5b6478]">
-          EventFlow AI can make mistakes sometimes. Check important details yourself.
+          Your responses are sent to Google&apos;s Gemini AI to answer. It can only read them. Check important details yourself.
         </p>
       </form>
     </section>
