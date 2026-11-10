@@ -46,13 +46,15 @@ export default function ImportForm() {
   };
 
   const run = async () => {
-    const url = link.trim();
+    // A link pasted without "https://" (for example "forms.gle/abc") still works.
+    const typed = link.trim();
+    const url = typed && !/^https?:\/\//i.test(typed) ? `https://${typed}` : typed.replace(/^http:\/\//i, "https://");
     if (!url && !file && !text.trim()) {
       toast.error("Paste a link, upload a file or paste the questions first.");
       return;
     }
-    if (url && !/^https:\/\//i.test(url)) {
-      toast.error("Paste the full link to your form, starting with https://");
+    if (url && !/^https:\/\/[^\s/]+\.[^\s/]+/i.test(url)) {
+      toast.error("That doesn't look like a link. Paste the full link to your form.");
       return;
     }
     setBusy(true);

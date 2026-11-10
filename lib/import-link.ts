@@ -114,9 +114,19 @@ const BROWSER_HEADERS: Record<string, string>[] = [
   },
 ];
 
+/**
+ * A Google Forms link that ends in /formResponse (the address answers are sent to), /prefill or /closedform
+ * is the same form. The page that actually shows it is /viewform.
+ */
+function showFormPage(url: URL): URL {
+  const g = /^\/forms\/d\/e\/([A-Za-z0-9_-]+)\/(?:formResponse|viewform|prefill|closedform)\/?$/.exec(url.pathname);
+  return g && url.hostname === "docs.google.com" ? new URL(`https://docs.google.com/forms/d/e/${g[1]}/viewform`) : url;
+}
+
 async function fetchPage(start: URL): Promise<{ html: string; url: URL; platform: string }> {
   let url = start;
   for (let hop = 0; hop < MAX_HOPS; hop++) {
+    url = showFormPage(url);
     const platform = platformFor(url);
     if (!platform) {
       if (url.hostname === "accounts.google.com") {
@@ -232,19 +242,14 @@ function googleFormsData(html: string): string | null {
 export async function textFromFormLink(rawLink: string): Promise<{ text: string; platform: string }> {
   let start: URL;
   try {
-    start = new URL(rawLink.trim());
+    // People often paste "forms.gle/abc" or "docs.google.com/..." without the https:// at the start.
+    const typed = rawLink.trim().replace(/^http:\/\//i, "https://");
+    start = new URL(/^https:\/\//i.test(typed) ? typed : `https://${typed}`);
   } catch {
     throw new HttpError(400, "Paste the full link to your form, starting with https://");
   }
   if (start.protocol !== "https:" || start.username || start.password || (start.port && start.port !== "443")) {
     throw new HttpError(400, "Paste the full link to your form, starting with https://");
-  }
-
-  // A Google Forms link that ends in /formResponse (the address answers are sent to), /viewform?... or /prefill
-  // is the same form. Open the page that actually shows it: /viewform.
-  const g = /^\/forms\/d\/e\/([A-Za-z0-9_-]+)\/(?:formResponse|viewform|prefill|closedform)\/?$/.exec(start.pathname);
-  if (g && start.hostname === "docs.google.com") {
-    start = new URL(`https://docs.google.com/forms/d/e/${g[1]}/viewform`);
   }
 
   const { html, platform } = await fetchPage(start);
