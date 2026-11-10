@@ -1,5 +1,5 @@
 // Browser-side helpers for the admin API. Same pattern as lib/workspace-client.ts.
-import type { AdminRole, PlanId, PlatformSettings } from "@/components/admin/types";
+import type { AdminRole, DurationId, PlanId, PlatformSettings } from "@/components/admin/types";
 
 async function request<T = unknown>(url: string, method: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -16,8 +16,8 @@ async function request<T = unknown>(url: string, method: string, body?: unknown)
   return data as T;
 }
 
-export const changeUserPlan = (uid: string, planId: PlanId, reason: string) =>
-  request(`/api/admin/users/${uid}/plan`, "PUT", { planId, reason });
+export const changeUserPlan = (uid: string, planId: PlanId, duration: DurationId, reason: string) =>
+  request(`/api/admin/users/${uid}/plan`, "PUT", { planId, duration, reason });
 export const suspendUser = (uid: string, reason: string) =>
   request(`/api/admin/users/${uid}/suspend`, "POST", { reason });
 export const restoreUser = (uid: string, reason: string) =>

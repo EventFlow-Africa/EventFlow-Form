@@ -7,7 +7,7 @@ import type { PlatformSettings } from "@/components/admin/types";
 import { writeAudit, type AdminContext, type AdminRole } from "./admin";
 import { adminAuth, adminDb } from "./firebase-admin";
 import { HttpError } from "./forms-store";
-import { isPlanId, planOf, type PlanId } from "./admin-plans";
+import { expiryFor, isDurationId, isPlanId, planOf, type PlanId } from "./admin-plans";
 
 const UID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -35,24 +35,16 @@ async function loadUser(uid: string) {
 export async function setWorkspacePlan(
   workspaceId: string,
   planId: PlanId,
-  /** The last moment of the plan. null = never ends. Leave out to keep whatever end date is there. */
-  endsOn?: Date | null,
+  expiresAt: Date | null = null,
 ): Promise<{ from: PlanId; to: PlanId }> {
   if (!isPlanId(planId)) throw new HttpError(400, "Unknown plan.");
   const snap = await loadUser(cleanUid(workspaceId));
   const from = planOf(snap.get("plan"));
-  const update: Record<string, unknown> = { plan: planId, planChangedAt: FieldValue.serverTimestamp() };
-  if (planId === "free") {
-    // Free has no end date and nothing waiting to switch.
-    update.planExpiresAt = FieldValue.delete();
-    update.scheduledPlan = FieldValue.delete();
-    update.noticeStage = FieldValue.delete();
-  } else if (endsOn !== undefined) {
-    update.planExpiresAt = endsOn ? Timestamp.fromDate(endsOn) : FieldValue.delete();
-    update.scheduledPlan = FieldValue.delete();
-    update.noticeStage = FieldValue.delete();
-  }
-  await snap.ref.update(update);
+  await snap.ref.update({
+    plan: planId,
+    planChangedAt: FieldValue.serverTimestamp(),
+    planExpiresAt: expiresAt ? Timestamp.fromDate(expiresAt) : FieldValue.delete(),
+  });
   return { from, to: planId };
 }
 
@@ -68,12 +60,14 @@ function cleanEndDate(v: unknown): Date | null {
 }
 
 export async function changeUserPlan(
-  admin: AdminContext, uid: unknown, planId: unknown, reasonRaw: unknown, endsOnRaw?: unknown,
+  admin: AdminContext, uid: unknown, planId: unknown, durationRaw: unknown, reasonRaw: unknown,
 ) {
   const id = cleanUid(uid);
   const reason = cleanReason(reasonRaw);
   if (!isPlanId(planId)) throw new HttpError(400, "Unknown plan.");
-  const endsOn = planId === "free" ? null : cleanEndDate(endsOnRaw);
+  // Free never expires. Paid plans need a duration ("none" means no end date).
+  const duration = planId === "free" ? "none" : durationRaw;
+  if (!isDurationId(duration)) throw new HttpError(400, "Choose how long the plan lasts.");
 
   const snap = await loadUser(id);
   const wsId = snap.get("workspaceId");
@@ -81,20 +75,50 @@ export async function changeUserPlan(
     throw new HttpError(400, "This person is a member of another workspace. Change the plan on the owner's page.");
   }
 
-  const { from, to } = await setWorkspacePlan(id, planId, endsOn);
+  const expiresAt = expiryFor(duration);
+  const { from, to } = await setWorkspacePlan(id, planId, expiresAt);
   const email = String(snap.get("email") ?? "");
-  const endsLabel = endsOn
-    ? endsOn.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" })
-    : "";
+  const until = expiresAt ? ` until ${expiresAt.toISOString().slice(0, 10)}` : "";
   await writeAudit(admin, {
     action: "plan.change",
     targetType: "user",
     targetId: id,
-    summary: `Changed plan ${from} → ${to} for ${email}${endsLabel ? ` until ${endsLabel}` : ""}`,
+    summary: `Changed plan ${from} → ${to}${until} for ${email}`,
     reason,
-    meta: { from, to, targetEmail: email, endsOn: endsLabel },
+    meta: { from, to, targetEmail: email, expires: expiresAt ? expiresAt.toISOString() : "none" },
   });
   return { from, to };
+}
+
+/** Moves workspaces whose timed plan has ended back to Free. Called by the cron route. */
+export async function expireDuePlans(): Promise<number> {
+  const snap = await adminDb
+    .collection("users")
+    .where("planExpiresAt", "<=", Timestamp.now())
+    .limit(200)
+    .get();
+  const system: AdminContext = { uid: "system", email: "system", name: "System", role: "admin", authTime: 0 };
+  let n = 0;
+  for (const d of snap.docs) {
+    const from = planOf(d.get("plan"));
+    if (from === "free") {
+      await d.ref.update({ planExpiresAt: FieldValue.delete() });
+      continue;
+    }
+    await d.ref.update({
+      plan: "free",
+      planChangedAt: FieldValue.serverTimestamp(),
+      planExpiresAt: FieldValue.delete(),
+    });
+    await writeAudit(system, {
+      action: "plan.change", targetType: "user", targetId: d.id,
+      summary: `Plan ${from} expired, moved to free for ${String(d.get("email") ?? "")}`,
+      reason: "Subscription period ended",
+      meta: { from, to: "free", targetEmail: String(d.get("email") ?? ""), expires: "expired" },
+    });
+    n++;
+  }
+  return n;
 }
 
 async function assertSuspendable(admin: AdminContext, uid: string) {

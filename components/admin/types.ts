@@ -41,6 +41,8 @@ export type UserDetail = UserRow & {
   /** True when the end date has passed. */
   planEnded: boolean;
   lastSignIn: string;
+  /** When a timed plan ends, or null if it has no end date. */
+  planExpires: string | null;
 };
 
 export type UsersPage = {
@@ -189,3 +191,6 @@ export type SettingsData = {
   recent: AuditRow[];
   platform: PlatformSettings;
 };
+
+
+export type DurationId = "1m" | "3m" | "6m" | "1y" | "none";

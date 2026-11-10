@@ -6,10 +6,10 @@ import { ArrowLeft } from "lucide-react";
 import ConfirmDialog from "./ConfirmDialog";
 import { Card, PageHeader, PlanBadge, PLAN_LABEL, StatusBadge } from "./ui";
 import { FORMS_CEILING } from "@/lib/plans";
-import type { PlanId, UserDetail } from "./types";
+import type { DurationId, PlanId, UserDetail } from "./types";
 
 type Actions = {
-  changePlan: (planId: PlanId, reason: string, endsOn?: string) => Promise<void>;
+  changePlan: (planId: PlanId, duration: DurationId, reason: string) => Promise<void>;
   suspend: (reason: string) => Promise<void>;
   restore: (reason: string) => Promise<void>;
   signOutEverywhere: (reason: string) => Promise<void>;
@@ -40,6 +40,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export default function UserDetailView({ user, actions }: { user: UserDetail; actions: Actions }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [newPlan, setNewPlan] = useState<PlanId>(user.plan);
+  const [duration, setDuration] = useState<DurationId>("1m");
   const [endsOn, setEndsOn] = useState("");
   const close = () => setDialog(null);
   const pct = Math.min(100, Math.round((user.usage.used / Math.max(1, user.usage.limit)) * 100));
@@ -58,6 +59,7 @@ export default function UserDetailView({ user, actions }: { user: UserDetail; ac
         <Card title="Profile and workspace">
           <dl className="divide-y divide-[#e3e8f0]">
             <Row label="Plan"><PlanBadge plan={user.plan} /></Row>
+            <Row label="Plan ends">{user.planExpires ?? "No end date"}</Row>
             <Row label="Workspace">
               {member ? (
                 <>Member of <Link href={`/admin/users/${member.ownerUid}`} className="text-[#2a55d4] hover:underline">{member.ownerEmail}</Link></>
@@ -113,7 +115,7 @@ export default function UserDetailView({ user, actions }: { user: UserDetail; ac
         open={dialog === "plan"} onClose={close} confirmLabel="Change plan"
         title="Change plan"
         description="The new plan takes effect straight away in the customer app. When the end date passes, they go back to Free."
-        onConfirm={(reason) => actions.changePlan(newPlan, reason, newPlan === "free" ? undefined : endsOn)}
+          onConfirm={(reason) => actions.changePlan(newPlan, duration, reason)}
       >
         <label htmlFor="new-plan" className="text-sm font-medium">New plan</label>
         <select
@@ -124,6 +126,22 @@ export default function UserDetailView({ user, actions }: { user: UserDetail; ac
             <option key={p} value={p}>{PLAN_LABEL[p]}</option>
           ))}
         </select>
+
+                {newPlan !== "free" && (
+          <>
+            <label htmlFor="plan-duration" className="mt-3 block text-sm font-medium">How long</label>
+            <select
+              id="plan-duration" value={duration} onChange={(e) => setDuration(e.target.value as DurationId)}
+              className="mt-1 w-full rounded-lg border border-[#e3e8f0] bg-[#f6f8fc] px-3 py-2 text-sm"
+            >
+              <option value="1m">1 month</option>
+              <option value="3m">3 months</option>
+              <option value="6m">6 months</option>
+              <option value="1y">1 year</option>
+              <option value="none">No end date</option>
+            </select>
+          </>
+        )}
 
         {newPlan !== "free" && (
           <div className="mt-4">

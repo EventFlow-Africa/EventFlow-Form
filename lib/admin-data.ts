@@ -312,6 +312,7 @@ export async function getUserDetail(uid: string): Promise<UserDetail | null> {
     usage: { used: Number(usageSnap.get("submissions") ?? 0), limit: limits.submissions },
     formsLimit: limits.forms,
     lastSignIn: lastSignIn ? fmtDateTime(lastSignIn) : "Never",
+    planExpires: toDate(ownerSnap.get("planExpiresAt")) ? fmtDate(ownerSnap.get("planExpiresAt")) : null,
   };
 }
 
