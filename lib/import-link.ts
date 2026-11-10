@@ -240,6 +240,13 @@ export async function textFromFormLink(rawLink: string): Promise<{ text: string;
     throw new HttpError(400, "Paste the full link to your form, starting with https://");
   }
 
+  // A Google Forms link that ends in /formResponse (the address answers are sent to), /viewform?... or /prefill
+  // is the same form. Open the page that actually shows it: /viewform.
+  const g = /^\/forms\/d\/e\/([A-Za-z0-9_-]+)\/(?:formResponse|viewform|prefill|closedform)\/?$/.exec(start.pathname);
+  if (g && start.hostname === "docs.google.com") {
+    start = new URL(`https://docs.google.com/forms/d/e/${g[1]}/viewform`);
+  }
+
   const { html, platform } = await fetchPage(start);
 
   if (platform === "Google Forms") {
