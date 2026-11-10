@@ -98,11 +98,21 @@ async function readLimited(res: Response, limit: number): Promise<string> {
   return new TextDecoder("utf-8").decode(Buffer.concat(chunks));
 }
 
-const HEADERS = {
-  "User-Agent": "Mozilla/5.0 (compatible; EventFlowFormsImport/1.0)",
-  Accept: "text/html,application/xhtml+xml",
-  "Accept-Language": "en",
-};
+// Some platforms refuse requests that don't look like a normal browser opening the page (error 401 or 403).
+// We try as a desktop browser first, then once more as a phone browser.
+const BROWSER_HEADERS: Record<string, string>[] = [
+  {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Upgrade-Insecure-Requests": "1",
+  },
+  {
+    "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
+    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-GB,en;q=0.9",
+  },
+];
 
 async function fetchPage(start: URL): Promise<{ html: string; url: URL; platform: string }> {
   let url = start;
@@ -122,12 +132,17 @@ async function fetchPage(start: URL): Promise<{ html: string; url: URL; platform
     }
     await assertPublicHost(url.hostname);
 
-    let res: Response;
-    try {
-      res = await fetch(url, { redirect: "manual", headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    } catch {
-      throw new HttpError(422, "We couldn't open that link in time. Check it and try again.");
+    let res: Response | undefined;
+    for (const headers of BROWSER_HEADERS) {
+      try {
+        res = await fetch(url, { redirect: "manual", headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      } catch {
+        throw new HttpError(422, "We couldn't open that link in time. Check it and try again.");
+      }
+      if (![401, 403, 429].includes(res.status)) break;
+      await res.body?.cancel().catch(() => {});
     }
+    if (!res) throw new HttpError(422, "We couldn't open that link. Check it and try again.");
 
     if ([301, 302, 303, 307, 308].includes(res.status)) {
       const location = res.headers.get("location");
@@ -143,6 +158,18 @@ async function fetchPage(start: URL): Promise<{ html: string; url: URL; platform
 
     if (res.status === 404 || res.status === 410) {
       throw new HttpError(422, "We couldn't find that form. Check the link and make sure the form is public.");
+    }
+    if (res.status === 401 || res.status === 403) {
+      console.error(`[import-link] ${platform} refused the request (${res.status}) for ${url.hostname}`);
+      throw new HttpError(
+        422,
+        platform === "Google Forms"
+          ? "That Google Form needs a sign-in to open. In Google Forms, open Settings, turn off \"Restrict to users in your organisation\" and sign-in requirements, then try again. Or upload a screenshot or PDF instead."
+          : `${platform} didn't let us open that form. Make sure the form is public (not a draft, edit or preview link). If it is, upload a screenshot or PDF of it instead.`,
+      );
+    }
+    if (res.status === 429) {
+      throw new HttpError(422, `${platform} is limiting requests right now. Wait a minute and try again, or upload a screenshot or PDF.`);
     }
     if (!res.ok) {
       throw new HttpError(422, `That page couldn't be opened (error ${res.status}). Check the link and try again.`);
