@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { runBillingMaintenance } from "@/lib/billing-store";
 import { purgeStaleUploads } from "@/lib/uploads";
+import { processDueEmails } from "@/lib/email-queue";
 
 /** Runs once a day (see vercel.json). Sends "plan ending" emails and moves ended plans to Free. */
 export async function GET(request: Request) {
@@ -16,7 +17,12 @@ export async function GET(request: Request) {
       console.error("[cron uploads]", err);
       return null;
     });
-    return NextResponse.json({ billing, uploads });
+    // A safety net: also send any emails that are due (follow-ups), in case nothing else did today.
+    const emails = await processDueEmails(40).catch((err) => {
+      console.error("[cron emails]", err);
+      return null;
+    });
+    return NextResponse.json({ billing, uploads, emails });
   } catch (err) {
     console.error("[cron billing]", err);
     return NextResponse.json({ error: "Failed." }, { status: 500 });
