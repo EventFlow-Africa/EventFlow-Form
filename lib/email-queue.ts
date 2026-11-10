@@ -30,12 +30,20 @@ const render = (text: string, v: { name: string; form: string }) =>
     .replace(/\{\{\s*name\s*\}\}/gi, v.name.split(/\s+/)[0] || "there")
     .replace(/\{\{\s*form\s*\}\}/gi, v.form);
 
+/**
+ * Written to look like an ordinary typed email, not a newsletter: no colours, no boxes, no big footer.
+ * Mail that looks personal is far more likely to reach the Primary tab instead of Promotions.
+ */
 function build(body: string, formTitle: string, pageUrl: string) {
-  const text = `${body}\n\n--\nYou received this email because you submitted "${formTitle}".\nUnsubscribe: ${pageUrl}`;
+  const text = `${body}\n\n--\nYou received this email because you submitted "${formTitle}". Unsubscribe: ${pageUrl}`;
+  const paragraphs = esc(body)
+    .split(/\n{2,}/)
+    .map((p) => `<p style="margin:0 0 14px">${p.replace(/\n/g, "<br>")}</p>`)
+    .join("");
   const html =
-    `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#0b1437">${esc(body).replace(/\n/g, "<br>")}</div>` +
-    `<p style="font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;margin-top:32px;border-top:1px solid #e5e7eb;padding-top:12px">` +
-    `You received this email because you submitted &ldquo;${esc(formTitle)}&rdquo;. <a href="${pageUrl}" style="color:#6b7280">Unsubscribe</a></p>`;
+    `<div>${paragraphs}` +
+    `<p style="margin:22px 0 0;font-size:12px;color:#777">You received this email because you submitted &ldquo;${esc(formTitle)}&rdquo;. ` +
+    `<a href="${pageUrl}" style="color:#777">Unsubscribe</a></p></div>`;
   return { text, html };
 }
 
