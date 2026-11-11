@@ -25,7 +25,7 @@ export function withThinking<T extends object>(config: T): T {
   if (thinkMode === "budget") return { ...config, thinkingConfig: { thinkingBudget: 0 } } as T;
   return config;
 }
-const rejectedThinking = (err: unknown) => {
+export const rejectedThinking = (err: unknown) => {
   const status = (err as { status?: unknown })?.status;
   const message = err instanceof Error ? err.message : "";
   if (status !== 400 || !/think/i.test(message) || thinkMode === "none") return false;
@@ -35,7 +35,7 @@ const rejectedThinking = (err: unknown) => {
 /** Used when the main model is overloaded. Set GEMINI_FALLBACK_MODEL to change it. */
 export const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite";
 
-const isBusy = (err: unknown) => {
+export const isBusy = (err: unknown) => {
   const status = (err as { status?: unknown })?.status;
   const message = err instanceof Error ? err.message : "";
   return status === 503 || status === 429 || /UNAVAILABLE|high demand|overloaded/i.test(message);
