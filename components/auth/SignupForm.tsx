@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { signInWithProvider, signUpWithEmail, type Provider } from "@/lib/auth-client";
+import { emailProblem } from "@/lib/email-check-client";
 import { Field, FormError, SocialButtons, useAuthContext } from "./AuthParts";
 import Logo from "../Logo";
 
@@ -21,7 +22,7 @@ type Errors = Partial<Record<keyof Values, string>>;
 function validate(v: Values): Errors {
   const e: Errors = {};
   if (!v.name.trim()) e.name = "Enter your name.";
-  if (!/^\S+@\S+\.\S+$/.test(v.email.trim())) e.email = "Enter a valid email address.";
+  if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(v.email.trim()) || /\.\./.test(v.email)) e.email = "Enter a valid email address.";
   if (v.password.length < 8) e.password = "Use at least 8 characters.";
   return e;
 }
@@ -53,6 +54,12 @@ export default function SignupForm() {
 
     setBusy(true);
     try {
+      // Is the email address real? Checked before anything is created or sent.
+      const problem = await emailProblem(values.email.trim());
+      if (problem) {
+        setErrors((s) => ({ ...s, email: problem }));
+        return;
+      }
       const { needsVerification } = await signUpWithEmail({
         name: values.name.trim(),
         email: values.email.trim(),

@@ -351,7 +351,7 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
   await adminDb.runTransaction(async (tx) => {
     const already = onceRef ? await tx.get(onceRef) : null;
     if (already?.exists) {
-      throw new HttpError(409, "Your response has already been recorded. This form accepts one response per person.");
+      throw new HttpError(409, "You've already responded to this form with this email address. This form accepts one response per person, so this new response was not saved.");
     }
     const usage = await tx.get(usageRef);
     const used = usage.exists ? Number(usage.get("submissions") ?? 0) : 0;

@@ -47,19 +47,20 @@ export default function PublicForm({ form, branding }: { form: FormDoc; branding
 
     if (!res.ok) {
       const data = (await res.json().catch(() => null)) as { error?: string } | null;
-      throw new Error(data?.error ?? "Couldn't send your response. Please try again.");
+      const err = new Error(data?.error ?? "Couldn't send your response. Please try again.");
+      // 409 = this person has already responded (the form allows one response per person).
+      if (res.status === 409) (err as Error & { code?: string }).code = "already";
+      throw err;
     }
   };
 
   return (
     <>
-      {/* The security check sits next to the Submit button. It shows nothing unless NEXT_PUBLIC_TURNSTILE_SITE_KEY is set. */}
-      <FormRenderer
-        form={form}
-        branding={branding}
-        onSubmit={submit}
-        securityCheck={<TurnstileWidget ref={widget} onToken={(t) => (token.current = t)} />}
-      />
+      <FormRenderer form={form} branding={branding} onSubmit={submit} />
+      {/* Shows nothing unless NEXT_PUBLIC_TURNSTILE_SITE_KEY is set */}
+      <div className="mx-auto flex max-w-2xl justify-center px-4">
+        <TurnstileWidget ref={widget} onToken={(t) => (token.current = t)} />
+      </div>
     </>
   );
 }
