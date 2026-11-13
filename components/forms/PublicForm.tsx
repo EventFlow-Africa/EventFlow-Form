@@ -47,10 +47,7 @@ export default function PublicForm({ form, branding }: { form: FormDoc; branding
 
     if (!res.ok) {
       const data = (await res.json().catch(() => null)) as { error?: string } | null;
-      const err = new Error(data?.error ?? "Couldn't send your response. Please try again.");
-      // 409 = this person has already responded (the form allows one response per person).
-      if (res.status === 409) (err as Error & { code?: string }).code = "already";
-      throw err;
+      throw new Error(data?.error ?? "Couldn't send your response. Please try again.");
     }
   };
 

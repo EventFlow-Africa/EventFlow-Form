@@ -5,7 +5,7 @@
 */
 
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Clock, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Upload } from "lucide-react";
 import Logo from "@/components/Logo";
 import { FORM_CSS, lookOf } from "@/lib/form-style";
 import {
@@ -296,8 +296,6 @@ export default function FormRenderer({ form, preview = false, branding = true, o
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [hints, setHints] = useState<Record<string, string>>({});
   const [done, setDone] = useState(false);
-  // The form allows one response per person, and this person has already responded.
-  const [already, setAlready] = useState(false);
   const [next, setNext] = useState(""); // where to send people when the form is embedded in another site
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -486,14 +484,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
       }
       setDone(true);
     } catch (err) {
-      if ((err as { code?: string })?.code === "already") {
-        // Say it clearly, so the person doesn't think the second try was saved.
-        setAlready(true);
-        setError("");
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      } else {
-        setError(err instanceof Error ? err.message : "Couldn't send your response. Please try again.");
-      }
+      setError(err instanceof Error ? err.message : "Couldn't send your response. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -563,7 +554,6 @@ export default function FormRenderer({ form, preview = false, branding = true, o
     setErrors({});
     setHints({});
     setDone(false);
-    setAlready(false);
     setNote("");
     setNext("");
     setError("");
@@ -877,33 +867,6 @@ const wrapperStyle: CustomCSSProperties = {
                   Fill it out again
                 </button>
               )}
-            </div>
-          ) : already ? (
-            <div role="alert" className="py-6 text-center">
-              <AlertCircle className="mx-auto size-12 text-amber-500" aria-hidden />
-              <h2 className={`mt-5 text-3xl font-semibold ${INK}`} style={{ fontFamily: font.heading }}>
-                You&apos;ve already responded
-              </h2>
-              <p className={`mx-auto mt-3 max-w-md text-base ${MUTED}`}>
-                {(() => {
-                  const ef = form.fields.find((x) => x.type === "email");
-                  const mail = ef ? String(answers[ef.id] ?? "").trim() : "";
-                  return mail
-                    ? `We already have a response from ${mail}. This form accepts one response per person, so what you just sent was not saved.`
-                    : "This form accepts one response per person, so what you just sent was not saved.";
-                })()}
-              </p>
-              <p className={`mx-auto mt-3 max-w-md text-sm ${MUTED}`}>
-                If you typed your email address wrongly, go back and correct it.
-              </p>
-              <button
-                type="button"
-                onClick={() => setAlready(false)}
-                style={{ backgroundColor: accent, color: onAccent }}
-                className="mt-6 inline-flex h-12 items-center rounded-xl px-6 text-base font-medium shadow-md transition hover:opacity-90"
-              >
-                Go back and change my email
-              </button>
             </div>
           ) : (
             <form ref={formTop} noValidate onSubmit={submit}>
