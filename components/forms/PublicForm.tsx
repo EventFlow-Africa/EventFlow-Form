@@ -53,11 +53,14 @@ export default function PublicForm({ form, branding }: { form: FormDoc; branding
 
   return (
     <>
-      <FormRenderer form={form} branding={branding} onSubmit={submit} />
-      {/* Shows nothing unless NEXT_PUBLIC_TURNSTILE_SITE_KEY is set */}
-      <div className="mx-auto flex max-w-2xl justify-center px-4">
-        <TurnstileWidget ref={widget} onToken={(t) => (token.current = t)} />
-      </div>
+      {/* The security check sits beside the Submit button (it wraps under it on a phone), so people don't have to look for it.
+          It shows nothing unless NEXT_PUBLIC_TURNSTILE_SITE_KEY is set. */}
+      <FormRenderer
+        form={form}
+        branding={branding}
+        onSubmit={submit}
+        securityCheck={<TurnstileWidget ref={widget} onToken={(t) => (token.current = t)} />}
+      />
     </>
   );
 }
