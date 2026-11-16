@@ -345,7 +345,10 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
     if (!email) {
       throw new HttpError(400, "Enter your email address to submit. This form accepts one response per person.");
     }
-    onceRef = snap.ref.collection("submitters").doc(createHash("sha256").update(email).digest("hex"));
+    const key = createHash("sha256").update(email).digest("hex");
+    onceRef = snap.ref.collection("submitters").doc(key);
+    const masked = email.length > 3 ? `${email.slice(0, 2)}***${email.slice(-6)}` : "***";
+    console.log(`[once] emailQuestions=${form.fields.filter((x) => x.type === "email").length} usingField=${emailField?.id} value=${masked} len=${email.length} key=${key.slice(0, 8)}`);
   }
   console.log(`[once] form=${snap.id} onePerPerson=${form.availability.onePerPerson} emailQuestion=${form.fields.some((x) => x.type === "email")} checking=${!!onceRef}`);
 
