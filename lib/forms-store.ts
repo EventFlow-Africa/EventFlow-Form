@@ -347,9 +347,11 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
     }
     onceRef = snap.ref.collection("submitters").doc(createHash("sha256").update(email).digest("hex"));
   }
+  console.log(`[once] form=${snap.id} onePerPerson=${form.availability.onePerPerson} emailQuestion=${form.fields.some((x) => x.type === "email")} checking=${!!onceRef}`);
 
   await adminDb.runTransaction(async (tx) => {
     const already = onceRef ? await tx.get(onceRef) : null;
+    if (onceRef) console.log(`[once] form=${snap.id} alreadyResponded=${!!already?.exists}`);
     if (already?.exists) {
       throw new HttpError(409, "Your response has already been recorded. This form accepts one response per person.");
     }
