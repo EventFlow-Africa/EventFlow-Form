@@ -45,6 +45,9 @@ export type Answers = Record<string, string | string[]>;
 export const OTHER_VALUE = "__other__";
 export const otherKey = (fieldId: string) => `${fieldId}:other`;
 
+/** "Show this question only when the answer to an earlier question is one of these." */
+export type ShowIf = { fieldId: string; values: string[] };
+
 export type FormField = {
   id: string;
   type: FieldType;
@@ -59,6 +62,8 @@ export type FormField = {
   allowOther?: boolean;
   /** The name of that choice, e.g. "Other" or "Custom". Empty means "Other". */
   otherLabel?: string;
+  /** Conditional logic: when set, the question only appears if the earlier question was answered this way. */
+  showIf?: ShowIf;
 };
 
 export type AfterSubmit = {
@@ -241,6 +246,36 @@ export const acceptsOther = (f: FormField) => f.allowOther === true && hasOption
 export const otherLabelOf = (f: FormField) => f.otherLabel?.trim() || "Other";
 export const optionsFor = (f: FormField) =>
   f.type === "yesno" ? ["Yes", "No"] : f.options.map((o) => o.trim()).filter(Boolean);
+
+/** Questions whose answer can decide which other questions appear. */
+export const canControl = (f: FormField) => f.type === "single" || f.type === "dropdown" || f.type === "yesno";
+
+/** Should this question be shown, given what has been answered so far? Questions without a condition are always shown. */
+export function isVisible(f: FormField, answers: Answers, all: FormField[], depth = 0): boolean {
+  const c = f.showIf;
+  if (!c) return true;
+  const controller = all.find((x) => x.id === c.fieldId);
+  // If the deciding question is gone, show the question rather than leaving it hidden forever.
+  if (!controller || depth > 20) return true;
+  if (!isVisible(controller, answers, all, depth + 1)) return false;
+  const v = answers[controller.id];
+  const picked = Array.isArray(v) ? v : v ? [v] : [];
+  return picked.some((p) => c.values.includes(p));
+}
+
+export const visibleFields = (fields: FormField[], answers: Answers) => fields.filter((f) => isVisible(f, answers, fields));
+
+/** Removes the answers to questions that are hidden, so they are never saved. */
+export function pruneHidden(fields: FormField[], answers: Answers): Answers {
+  const out: Answers = { ...answers };
+  for (const f of fields) {
+    if (isVisible(f, answers, fields)) continue;
+    delete out[f.id];
+    delete out[otherKey(f.id)];
+    for (const p of f.parts) delete out[partKey(f.id, p)];
+  }
+  return out;
+}
 
 export function newField(type: FieldType): FormField {
   return {
@@ -571,6 +606,14 @@ export function validateForPublish(form: FormDoc): string[] {
       else if (new Set(opts.map((o) => o.toLowerCase())).size !== opts.length)
         problems.push(`“${name}” has the same option twice.`);
     }
+    if (f.showIf) {
+      const controller = form.fields.slice(0, i).find((x) => x.id === f.showIf!.fieldId);
+      if (!controller || !canControl(controller)) {
+        problems.push(`“${name}” is set to show only for certain answers, but the question that decides it is missing or comes after it.`);
+      } else if (!f.showIf.values.every((v) => optionsFor(controller).includes(v))) {
+        problems.push(`“${name}” is set to show for an answer that no longer exists in “${controller.label.trim() || "the question above"}”.`);
+      }
+    }
   });
 
   const av = form.availability;
@@ -664,12 +707,14 @@ export function pagesOf(fields: FormField[], mode: PresentationId): FormField[][
 }
 
 /** Checks one submission. The server runs this again on every real response. */
-export function validateAnswers(fields: FormField[], answers: Answers) {
+export function validateAnswers(fields: FormField[], answers: Answers, all: FormField[] = fields) {
   const errors: Record<string, string> = {};
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
   for (const f of fields) {
     if (f.type === "heading") continue;
+    // Questions hidden by conditional logic are never required and never checked.
+    if (!isVisible(f, answers, all)) continue;
 
     /* Name and Address: each part is checked on its own */
     if (isComposite(f.type)) {

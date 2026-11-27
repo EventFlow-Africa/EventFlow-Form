@@ -15,6 +15,7 @@ import {
   THEMES,
   TYPE_LABEL,
   allowedParts,
+  canControl,
   hasOptions,
   isMediaUrl,
   isWebUrl,
@@ -85,6 +86,14 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
     const given = Array.isArray(f.parts) ? f.parts.filter((p): p is string => typeof p === "string") : null;
     const parts = !allowed.length ? [] : given ? allowed.filter((p) => given.includes(p)) : [...(DEFAULT_PARTS[type] ?? [])];
 
+    // Conditional logic: only an EARLIER single choice, dropdown or yes/no question can decide this one.
+    const sf = obj(f.showIf);
+    const controller = typeof sf.fieldId === "string" ? fields.find((x) => x.id === sf.fieldId) : undefined;
+    const showValues = Array.isArray(sf.values)
+      ? [...new Set(sf.values.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 200)))].slice(0, 50)
+      : [];
+    const showIf = controller && canControl(controller) && showValues.length ? { fieldId: controller.id, values: showValues } : undefined;
+
     fields.push({
       id,
       type,
@@ -96,6 +105,7 @@ export function sanitizeFormInput(input: unknown, caps: Capabilities): EditableF
       parts,
       allowOther: hasOptions(type) && f.allowOther === true,
       otherLabel: str(f.otherLabel, 40).trim() || "Other",
+      ...(showIf ? { showIf } : {}),
     });
   }
 

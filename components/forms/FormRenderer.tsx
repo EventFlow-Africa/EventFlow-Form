@@ -37,6 +37,7 @@ import {
   partKey,
   redirectTarget,
   validateAnswers,
+  visibleFields,
   type Answers,
   type FormDoc,
   type FormField,
@@ -304,7 +305,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
   // Pages: Classic shows everything on one page. Card and Multi-step split the questions into pages.
   const formTop = useRef<HTMLFormElement>(null);
   const [step, setStep] = useState(0);
-  const pages = pagesOf(form.fields, form.presentation ?? "classic");
+  const pages = pagesOf(visibleFields(form.fields, answers), form.presentation ?? "classic");
   const lastStep = pages.length - 1;
   const current = Math.min(step, lastStep);
   const page = pages[current];
@@ -329,7 +330,7 @@ export default function FormRenderer({ form, preview = false, branding = true, o
   };
 
   const goNext = () => {
-    const found = validateAnswers(page, answers);
+    const found = validateAnswers(page, answers, form.fields);
     setErrors((e) => ({ ...e, ...found }));
     if (Object.keys(found).length) {
       setError("Please check the highlighted questions.");

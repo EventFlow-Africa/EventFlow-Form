@@ -11,6 +11,7 @@ import {
   isComposite,
   otherKey,
   partKey,
+  pruneHidden,
   validateAnswers,
   validateForPublish,
   type Answers,
@@ -313,7 +314,8 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
   if (openState === "closed") throw new HttpError(403, form.closedMessage);
 
   const raw = rawAnswers && typeof rawAnswers === "object" && !Array.isArray(rawAnswers) ? (rawAnswers as Record<string, unknown>) : {};
-  const answers = cleanAnswers(form.fields, raw);
+  // Answers to questions hidden by conditional logic are dropped, so they are never saved or required.
+  const answers = pruneHidden(form.fields, cleanAnswers(form.fields, raw));
   if (Object.keys(validateAnswers(form.fields, answers)).length) {
     throw new HttpError(400, "Please check your answers and try again.");
   }

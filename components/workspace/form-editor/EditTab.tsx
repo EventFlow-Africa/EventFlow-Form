@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Copy, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, GitBranch, Plus, Trash2, X } from "lucide-react";
 import { ICONS } from "@/components/forms/field-icons";
 import { DESIGN_LIST } from "@/lib/form-designs";
 import { lookOf } from "@/lib/form-style";
 import {
   ADDRESS_PARTS, FIELD_GROUPS, FONTS, INPUT_STYLES, LOGO_SIZES, TEXT_FONTS, NAME_PARTS, PRESENTATIONS, PURPOSES, THEMES, TYPE_LABEL, hasOptions, isComposite,
-  kindGroup, newField, optionsFor, takesPlaceholder,
+  kindGroup, newField, optionsFor, takesPlaceholder, canControl,
   type FieldType, type FontId, type FormDoc, type FormField, type FormStyle, type InputStyleId, type LogoSize, type PresentationId, type ThemeId, convertFieldType
 } from "@/lib/form-types";
 import type { Capabilities } from "@/lib/plans";
@@ -104,17 +104,125 @@ function PartsPicker({ field, onChange }: { field: FormField; onChange: (patch: 
   );
 }
 
+/* ---------- conditional logic ---------- */
+
+/** When an answer option is renamed or removed, the questions that depend on it follow along. */
+function moveLogicValue(
+  all: FormField[],
+  controllerId: string,
+  from: string,
+  to: string | null,
+  change: (id: string, patch: Partial<FormField>) => void,
+) {
+  for (const d of all) {
+    if (d.showIf?.fieldId !== controllerId || !d.showIf.values.includes(from)) continue;
+    const values = d.showIf.values.flatMap((v) => (v !== from ? [v] : to ? [to] : []));
+    change(d.id, { showIf: values.length ? { fieldId: controllerId, values } : undefined });
+  }
+}
+
+function LogicPanel({
+  field,
+  allFields,
+  onChangeOther,
+}: {
+  field: FormField;
+  allFields: FormField[];
+  onChangeOther: (id: string, patch: Partial<FormField>) => void;
+}) {
+  const later = allFields.slice(allFields.findIndex((f) => f.id === field.id) + 1);
+  const options = optionsFor(field);
+  const used = later.some((f) => f.showIf?.fieldId === field.id);
+  const [open, setOpen] = useState(used);
+
+  const toggle = (dep: FormField, option: string) => {
+    const mine = dep.showIf?.fieldId === field.id ? dep.showIf.values : [];
+    const values = mine.includes(option) ? mine.filter((x) => x !== option) : [...mine, option];
+    onChangeOther(dep.id, { showIf: values.length ? { fieldId: field.id, values } : undefined });
+  };
+
+  return (
+    <div className="rounded-xl border border-[#e3e8f0] bg-[#f7f9fd] p-4">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-2 text-left text-sm font-medium text-[#0b1437]"
+      >
+        <span className="inline-flex items-center gap-2">
+          <GitBranch className="size-4 text-[#14246b]" aria-hidden /> Conditional logic
+          {used && <span className="rounded-full bg-[#eaf0fd] px-2 py-0.5 text-xs text-[#14246b]">On</span>}
+        </span>
+        <span className="text-xs text-[#5b6478]">{open ? "Hide" : "Set up"}</span>
+      </button>
+      {open && (
+        <div className="mt-3 space-y-4">
+          <p className="text-sm text-[#5b6478]">
+            Show different questions depending on the answer. For example, if someone picks Physical they see a location question, and if they
+            pick Virtual they see a platform question. Questions you don&apos;t tick are always shown.
+          </p>
+          {later.length === 0 ? (
+            <p className="rounded-lg bg-[#eaf0fd] px-3 py-2 text-sm text-[#14246b]">
+              Add the questions you want to show or hide below this one first, then come back here.
+            </p>
+          ) : (
+            options.map((o) => (
+              <fieldset key={o}>
+                <legend className="mb-1.5 text-sm font-medium text-[#0b1437]">If the answer is “{o}”, show:</legend>
+                <div className="max-h-48 space-y-1.5 overflow-y-auto">
+                  {later.map((d) => {
+                    const other = d.showIf && d.showIf.fieldId !== field.id;
+                    const controller = other ? allFields.find((x) => x.id === d.showIf!.fieldId) : null;
+                    return (
+                      <label
+                        key={d.id}
+                        className={`flex items-start gap-3 rounded-lg border border-[#e3e8f0] bg-white px-3 py-2 text-sm text-[#0b1437] ${other ? "opacity-60" : ""}`}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={!!other}
+                          checked={d.showIf?.fieldId === field.id && d.showIf.values.includes(o)}
+                          onChange={() => toggle(d, o)}
+                          className="mt-0.5 size-4 shrink-0 accent-[#14246b]"
+                        />
+                        <span className="min-w-0">
+                          {d.label || "Untitled question"} <span className="text-xs text-[#5b6478]">· {TYPE_LABEL[d.type]}</span>
+                          {other && (
+                            <span className="block text-xs text-[#5b6478]">
+                              Already controlled by “{controller?.label || "another question"}”
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FieldPanel({
   field,
   onChange,
   onClose,
+  allFields,
+  onChangeOther,
 }: {
   field: FormField;
   onChange: (patch: Partial<FormField>) => void;
   onClose: () => void;
+  allFields: FormField[];
+  onChangeOther: (id: string, patch: Partial<FormField>) => void;
 }) {
-  const setOption = (i: number, value: string) =>
+  const setOption = (i: number, value: string) => {
+    moveLogicValue(allFields, field.id, field.options[i], value.trim() ? value : null, onChangeOther);
     onChange({ options: field.options.map((o, j) => (j === i ? value : o)) });
+  };
 
   // const changeType = (type: FieldType) => {
   //   const patch: Partial<FormField> = { type };
@@ -176,7 +284,10 @@ function FieldPanel({
                 />
                 <button
                   type="button"
-                  onClick={() => onChange({ options: field.options.filter((_, j) => j !== i) })}
+                  onClick={() => {
+                    moveLogicValue(allFields, field.id, field.options[i], null, onChangeOther);
+                    onChange({ options: field.options.filter((_, j) => j !== i) });
+                  }}
                   disabled={field.options.length <= 2}
                   aria-label={`Remove option ${i + 1}`}
                   className="grid size-10 shrink-0 place-items-center rounded-lg text-[#5b6478] transition hover:bg-[#f6f8fc] hover:text-red-600 disabled:opacity-40"
@@ -233,6 +344,27 @@ function FieldPanel({
           onChange={(v) => onChange({ required: v })}
           hint={isComposite(field.type) ? "When required, every selected part must be filled in, except the middle name." : undefined}
         />
+      )}
+
+      {canControl(field) && <LogicPanel field={field} allFields={allFields} onChangeOther={onChangeOther} />}
+
+      {field.showIf && (
+        <div className="rounded-xl border border-[#e3e8f0] bg-[#f7f9fd] p-4 text-sm text-[#0b1437]">
+          <p className="inline-flex items-center gap-2 font-medium">
+            <GitBranch className="size-4 text-[#14246b]" aria-hidden /> Shown only for certain answers
+          </p>
+          <p className="mt-1 text-[#5b6478]">
+            People see this question only if “{allFields.find((x) => x.id === field.showIf!.fieldId)?.label || "an earlier question"}” is{" "}
+            {field.showIf.values.join(" or ")}.
+          </p>
+          <button
+            type="button"
+            onClick={() => onChange({ showIf: undefined })}
+            className="mt-2 text-sm font-medium text-[#14246b] hover:underline"
+          >
+            Always show this question
+          </button>
+        </div>
       )}
     </div>
   );
@@ -792,6 +924,12 @@ export default function EditTab({
                     <p className={`mt-2 text-lg font-medium ${f.type === "heading" ? "text-xl" : ""} text-[#0b1437]`}>
                       {f.label || <span className="text-[#9aa3b5]">Untitled question</span>}
                     </p>
+                    {f.showIf && (
+                      <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-[#eaf0fd] px-2 py-1 text-xs text-[#14246b]">
+                        <GitBranch className="size-3.5" aria-hidden /> Shown only if “
+                        {form.fields.find((x) => x.id === f.showIf!.fieldId)?.label || "an earlier question"}” is {f.showIf.values.join(" or ")}
+                      </p>
+                    )}
                     <FieldPreview f={f} />
                   </div>
                 </li>
@@ -851,6 +989,8 @@ export default function EditTab({
               field={selected}
               onChange={(patch) => updateField(selected.id, patch)}
               onClose={() => setSelectedId(null)}
+              allFields={form.fields}
+              onChangeOther={updateField}
             />
           ) : (
             <p className="py-8 text-center text-sm text-[#5b6478]">
