@@ -6,7 +6,7 @@ A form builder with AI for event conveners, schools, churches and small business
 
 ---
 
-## Contents
+## Content
 1. [What it does](#what-it-does)
 2. [Plans](#plans)
 3. [Tech stack](#tech-stack)
