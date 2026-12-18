@@ -11,6 +11,7 @@ import { deleteAllResponses, updateFormSlug } from "@/lib/workspace-client";
 import AfterSubmitFields from "./AfterSubmitFields";
 import { SelectBox, Switch, TextArea, TextInput, UpgradeNote, buttonOutline, buttonPrimary } from "./controls";
 import ShareLinkCard from "./ShareLinkCard";
+import CheckinSettingsPanel from "./CheckinSettings";
 
 type Props = {
   form: FormDoc;
@@ -477,6 +478,14 @@ export default function SettingsTab({
             <Trash2 className="size-4" aria-hidden /> Delete all responses
           </button>
         </div>
+      </Section>
+
+      <Section
+        title="Send to Check-in"
+        description="Register each guest in your EventFlow Check-in event as soon as they respond."
+        {...sec("Send to Check-in")}
+      >
+        <CheckinSettingsPanel form={form} />
       </Section>
 
       {embedOpen && (

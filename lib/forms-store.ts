@@ -388,6 +388,14 @@ export async function saveResponse(slug: string, rawAnswers: unknown): Promise<v
   } catch (err) {
     console.error("[email] couldn't queue:", err);
   }
+
+  // Optional hand-off to EventFlow Check-in. Runs after the guest has their reply, and does nothing unless the form
+  // has "Send to Check-in" switched on. A problem here never affects the saved response.
+  after(() =>
+    import("./checkin")
+      .then((m) => m.sendNewResponse({ form, formId: snap.id, responseId: responseRef.id, answers }))
+      .catch((err) => console.error("[checkin] couldn't send:", err)),
+  );
 }
 
 /* ---------- numbers for the dashboard ---------- */

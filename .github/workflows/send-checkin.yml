@@ -1,0 +1,15 @@
+# Wakes the app every 5 minutes so Check-in deliveries that failed for a temporary reason are retried.
+# Uses the same two GitHub secrets as send-emails.yml: APP_URL and CRON_SECRET.
+name: Retry Check-in deliveries
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the app
+        run: |
+          curl -fsS --max-time 120 -X POST "${{ secrets.APP_URL }}/api/cron/checkin" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"

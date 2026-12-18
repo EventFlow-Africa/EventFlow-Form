@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Inbox } from "lucide-react";
 import ResponsesAssistant from "./ResponsesAssistant";
 import AnswerValue from "./AnswerValue";
+import { CheckinCell, useCheckinDeliveries } from "./CheckinStatus";
 import { optionsFor, type FormDoc, type FormField, type FormResponse, answerText, isComposite  } from "@/lib/form-types";
 
 const text = (v: string | string[] | undefined) => (Array.isArray(v) ? v.join(", ") : (v ?? ""));
@@ -71,6 +72,7 @@ export default function ResponsesTab({ form, responses }: { form: FormDoc; respo
   const [view, setView] = useState<"table" | "summary">("table");
   const [shown, setShown] = useState(50);
   const fields = form.fields.filter((f) => f.type !== "heading");
+  const checkin = useCheckinDeliveries(form.id, responses.length);
 
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
@@ -139,6 +141,7 @@ export default function ResponsesTab({ form, responses }: { form: FormDoc; respo
                       {f.label}
                     </th>
                   ))}
+                  {checkin.enabled && <th scope="col" className="whitespace-nowrap px-5 py-4">Check-in</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#e3e8f0]">
@@ -152,6 +155,11 @@ export default function ResponsesTab({ form, responses }: { form: FormDoc; respo
                         <AnswerValue type={f.type} value={answerText(f, r.answers)} />
                       </td>
                     ))}
+                    {checkin.enabled && (
+                      <td className="px-5 py-4 align-top">
+                        <CheckinCell checkin={checkin} responseId={r.id} />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
