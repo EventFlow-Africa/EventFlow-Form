@@ -31,7 +31,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   { label: "Templates", href: "/dashboard/templates", icon: LayoutTemplate },
   { label: "Team", href: "/dashboard/team", icon: Users },
-  { label: "Contacts", href: "/dashboard/contacts", icon: Contact },
+  // { label: "Contacts", href: "/dashboard/contacts", icon: Contact },
   { label: "Automations", href: "/dashboard/automations", icon: Workflow },
   { label: "Custom domains", href: "/dashboard/domains", icon: Globe },
   { label: "Invite a friend", href: "/dashboard/invite", icon: Gift },
