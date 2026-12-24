@@ -1011,7 +1011,8 @@ const wrapperStyle: CustomCSSProperties = {
                     >
                       {busy ? "Sending…" : uploading ? "Uploading file…" : form.submitText || "Submit"}
                     </button>
-                    {securityCheck}
+                    {/* On a phone the security check goes above the button, so the button is last. On a wider screen it sits beside it. */}
+                    {securityCheck && <div className="order-first w-full sm:order-none sm:w-auto">{securityCheck}</div>}
                   </>
                 )}
               </div>

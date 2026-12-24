@@ -233,8 +233,7 @@ export const FIELD_GROUPS: { title: string; types: FieldType[] }[] = [
 
 /** A question can be switched to another type in the same group. */
 const SAME_KIND: FieldType[][] = [
-  ["text", "textarea", "email", "tel", "number", "url", "name", "address", "file"],
-  ["single", "multiple", "dropdown", "yesno"],
+  ["text", "textarea", "email", "tel", "number", "url", "name", "address", "file", "single", "multiple", "dropdown", "yesno"],
   ["date"],
   ["heading"],
 ];
