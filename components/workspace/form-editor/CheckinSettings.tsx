@@ -158,7 +158,6 @@ export default function CheckinSettingsPanel({ form }: { form: FormDoc }) {
           {options(phoneFields)}
         </SelectBox>
         {emailFields.length === 0 && <p className="text-xs text-[#b45309]">Add an Email question to the form first.</p>}
-        <p className="text-xs text-[#5b6478]">Every other question is sent to Check-in as an answer (up to 30).</p>
       </fieldset>
 
       <div className="flex flex-wrap gap-3">
