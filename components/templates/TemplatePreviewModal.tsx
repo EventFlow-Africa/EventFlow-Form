@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, X } from "lucide-react";
 import { questionCount, type Template } from "@/lib/templates";
+import Logo from "@/components/Logo";
 import { Control, FormHeader, UseTemplate, type Value } from "./FormParts";
 
 export default function TemplatePreviewModal({
@@ -114,7 +115,13 @@ export default function TemplatePreviewModal({
               >
                 {t.ctaLabel} <ArrowRight className="size-4" />
               </button>
-              <p className="text-xs">Powered by EventFlow Forms</p>
+              {/* Same footer as a real form: "Powered by" + the EventFlow logo, same size. */}
+              <div className="mt-4 flex justify-center border-t border-current/10 pt-6">
+                <span className="inline-flex items-center gap-2 text-sm opacity-70">
+                  <span>Powered by</span>
+                  <Logo tone={t.theme.card.includes("text-white") ? "light" : "dark"} href={null} heightClass="h-14" />
+                </span>
+              </div>
               {done && (
                 <p role="status" className="text-center text-xs opacity-70">
                   Looks good. This is only a preview, so nothing was saved.
